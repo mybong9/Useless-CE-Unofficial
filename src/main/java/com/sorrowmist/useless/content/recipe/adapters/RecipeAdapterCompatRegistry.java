@@ -23,6 +23,8 @@ import com.sorrowmist.useless.content.recipe.adapters.avaritia.ReAvaritiaSculkCr
 import com.sorrowmist.useless.content.recipe.adapters.avaritia.ReAvaritiaTableRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.adapters.draconicevolution.DraconicFusionRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.adapters.eco.IntegratedWorkingStationRecipeAdapter;
+import com.sorrowmist.useless.content.recipe.adapters.magic.MagiChemRecipeAdapter;
+import com.sorrowmist.useless.content.recipe.adapters.magic.MnaRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.adapters.enderio.AlloySmeltingRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.adapters.enderio.EnchanterRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.adapters.enderio.FireCraftingRecipeAdapter;
@@ -186,6 +188,8 @@ public final class RecipeAdapterCompatRegistry {
                     new com.sorrowmist.useless.content.recipe.adapters.tconstruct.TinkersRecipeAdapter())),
             new CompatEntry("embers", () -> com.sorrowmist.useless.content.recipe.adapters.embers.EmbersRecipeAdapter.register(RecipeAdapterCompatRegistry::register)),
             new CompatEntry("integrateddynamics", () -> com.sorrowmist.useless.content.recipe.adapters.integrateddynamics.IntegratedDynamicsRecipeAdapter.register(RecipeAdapterCompatRegistry::register)),
+            new CompatEntry("mna", () -> MnaRecipeAdapter.register(RecipeAdapterCompatRegistry::register)),
+            new CompatEntry("magichem", () -> MagiChemRecipeAdapter.register(RecipeAdapterCompatRegistry::register)),
             new CompatEntry("woot_revived", () -> register(new com.sorrowmist.useless.content.recipe.adapters.woot.WootRecipeAdapter())),
             new CompatEntry("gtceu", () -> register(
                     new com.sorrowmist.useless.content.recipe.adapters.gtceu.GregTechRecipeAdapter())),

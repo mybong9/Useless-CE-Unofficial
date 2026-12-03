@@ -230,3 +230,17 @@ mandatory=false
 versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="mna"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="magichem"
+mandatory=false
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"

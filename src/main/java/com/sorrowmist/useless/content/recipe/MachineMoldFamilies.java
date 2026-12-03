@@ -12,6 +12,7 @@ final class MachineMoldFamilies {
     private static final List<String> TABLES = List.of("basic", "advanced", "elite", "ultimate", "epic", "legendary");
     private static final List<String> AVARITIA_TABLES = List.of("sculk", "nether", "end", "extreme");
     private static final List<String> FACTORIES = List.of("basic", "advanced", "elite", "ultimate", "absolute", "supreme", "cosmic", "infinite");
+    private static final List<String> MAGICHEM_MACHINES = List.of("distillery", "circle_fabrication", "centrifuge", "fusery");
     private static final Map<String, String> MEK_MACHINES = Map.of(
             "enrichment_chamber", "enriching", "crusher", "crushing", "combiner", "combining",
             "osmium_compressor", "compressing", "metallurgic_infuser", "infusing",
@@ -36,6 +37,9 @@ final class MachineMoldFamilies {
             if (minimum >= 0) for (String tier : AVARITIA_TABLES.subList(minimum, AVARITIA_TABLES.size())) {
                 add(result, "avaritia", tier + "_crafting_table");
             }
+        }
+        if (id.getNamespace().equals("magichem") && MAGICHEM_MACHINES.contains(id.getPath())) {
+            add(result, "magichem", "grand_" + id.getPath());
         }
         String factory = id.getNamespace().equals("mekanism") ? MEK_MACHINES.get(id.getPath())
                 : id.equals(new ResourceLocation("evolvedmekanism", "alloyer")) ? "alloying" : null;
