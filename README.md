@@ -57,7 +57,7 @@ Minecraft **1.20.1**, **Forge**, mod ID `useless_mod`.
 | `mna` | `[0,)` | 客户端、服务端 |
 | `magichem` | `[0,)` | 客户端、服务端 |
 
-魔法联动验证版本为 Mana and Artifice 3.1.11 与 MagiChem 0.5.2。
+
 
 `[x,)` 表示最低 x、无上限；`[0,)` 表示未限定最低版本。未在表中列出的其他动态联动仍可存在。
 
