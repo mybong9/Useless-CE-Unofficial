@@ -13,7 +13,9 @@ import com.sorrowmist.uselesscore.api.component.OmniversalPatternData;
 import com.sorrowmist.useless.content.recipe.adapters.RecipeAdapterCompatRegistry;
 import com.sorrowmist.useless.content.recipe.adapters.ae.ae2cs.CrystalGrowthRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.adapters.ae.ae2lt.AELightningTechCompatLoader;
+import com.sorrowmist.useless.content.recipe.adapters.magic.MnaRecipeAdapter;
 import com.sorrowmist.useless.content.recipe.adapters.mysticalagriculture.SeedEssenceRecipeAdapter;
+import com.sorrowmist.useless.core.config.ConfigManager;
 import com.sorrowmist.useless.init.ModRecipeTypes;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
@@ -21,6 +23,7 @@ import net.minecraft.world.item.ItemStack;
 import com.sorrowmist.uselesscore.api.recipe.CoreRecipeHolder;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fml.ModList;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -38,6 +41,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 
 /** Server/client recipe directory used by JEI, the encoder and pattern validation. */
@@ -230,6 +234,13 @@ public final class AlloyFurnaceRecipeCatalog {
 
         Snapshot snapshot = snapshotIfReady(level);
         if (snapshot == null) return Optional.empty();
+        if (identity.recipeId().getPath().endsWith(MnaRecipeAdapter.TAGGED_SUFFIX)) {
+            PatternContents contents = PatternContents.read(pattern);
+            List<Entry> tagged = taggedMagicEntries(level, contents, identity.recipeId())
+                    .filter(entry -> findPatternScale(entry.recipe(), pattern, contents, Set.of(), true).isPresent())
+                    .toList();
+            return tagged.size() == 1 ? Optional.of(tagged.get(0)) : Optional.empty();
+        }
         Set<Integer> componentAgnosticOutputs = componentAgnosticOutputSlots(pattern, level, null);
         List<Entry> candidates = snapshot.byRecipeId
                 .getOrDefault(identity.recipeId(), List.of())
@@ -380,12 +391,25 @@ public final class AlloyFurnaceRecipeCatalog {
         // Resolved once per lookup: identifying dynamic slots scans every fusion recipe, and the
         // answer depends only on the pattern, not on the candidate being tested.
         Set<Integer> componentAgnosticOutputs = componentAgnosticOutputSlots(pattern, level);
-        return entries(level).stream()
+        return Stream.concat(entries(level).stream(), taggedMagicEntries(level, contents, null))
                 .filter(entry -> findPatternScale(
                         entry.recipe, pattern, contents,
                         componentAgnosticOutputs, allowMissingOutputs).isPresent())
                 .sorted(Comparator.comparing(entry -> entry.identity.recipeId().toString()))
                 .toList();
+    }
+
+    private static Stream<Entry> taggedMagicEntries(Level level, PatternContents contents, ResourceLocation recipeId) {
+        if (contents == null || !contents.fluids().isEmpty() || !contents.keys().isEmpty()
+                || !ModList.get().isLoaded("mna") || !ConfigManager.isRecipeConversionEnabled("mna")) {
+            return Stream.empty();
+        }
+        var inputs = contents.items().stream().map(input ->
+                ((AEItemKey) input.what()).toStack((int) Math.min(input.amount(), Integer.MAX_VALUE))).toList();
+        if (inputs.stream().noneMatch(ItemStack::hasTag)) return Stream.empty();
+        return MnaRecipeAdapter.taggedRecipes(level, inputs, recipeId).stream().map(recipe ->
+                new Entry(new AlloyFurnaceRecipeIdentity(recipe.id(),
+                        AlloyFurnaceRecipeFingerprint.create(recipe, level.registryAccess())), recipe, "mna"));
     }
 
     /**

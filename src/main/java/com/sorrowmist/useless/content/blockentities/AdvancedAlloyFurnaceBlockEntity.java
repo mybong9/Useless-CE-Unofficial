@@ -64,6 +64,7 @@ import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.recipe.All
 import com.sorrowmist.useless.content.menus.AdvancedAlloyFurnaceMenu;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
+import com.sorrowmist.useless.content.recipe.adapters.magic.MagicRecipeProgression;
 import com.sorrowmist.useless.core.config.ConfigManager;
 import com.sorrowmist.useless.core.constants.NBTConstants;
 import com.sorrowmist.uselesscore.api.component.ExternalInventoryKind;
@@ -756,7 +757,8 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
      * 计算实际可用的并行数（委托给配方计算器）。
      */
     private int calculateActualParallel(AdvancedAlloyFurnaceRecipe recipe) {
-        return this.recipeCalculator.calculateActualParallel(recipe);
+        int parallel = this.recipeCalculator.calculateActualParallel(recipe);
+        return MagicRecipeProgression.singleUse(this, recipe) ? Math.min(parallel, 1) : parallel;
     }
 
     /**
@@ -812,6 +814,9 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
                 materialSupportedParallel,
                 outputSupportedParallel
         );
+        if (MagicRecipeProgression.singleUse(this, this.currentRecipe)) {
+            targetParallel = Math.min(targetParallel, 1);
+        }
 
         ResolvedCatalystEffect resolvedCatalystEffect = this.cachedCatalystEffect;
         if (resolvedCatalystEffect == null) {
@@ -844,6 +849,7 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
             return;
         }
         this.produceRecipeOutputs(this.currentRecipe, actualParallel);
+        MagicRecipeProgression.complete(this, this.currentRecipe);
 
         this.resetProgress();
     }
@@ -884,6 +890,7 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
 
     @Override
     public @Nullable AbstractContainerMenu createMenu(int id, @NotNull Inventory inventory, @NotNull Player player) {
+        MagicRecipeProgression.bindPlayer(this, player);
         return new AdvancedAlloyFurnaceMenu(id, inventory, this, this.getData());
     }
 

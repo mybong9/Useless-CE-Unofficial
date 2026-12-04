@@ -15,6 +15,7 @@ import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.chemical.C
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.chemical.FurnaceChemicalStorage;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeManager;
+import com.sorrowmist.useless.content.recipe.adapters.magic.MagicRecipeProgression;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -456,6 +457,9 @@ public class CraftingTask {
         }
 
         CraftingTaskContext.TaskAvailability availability = context.getTaskAvailability(recipe);
+        if (availability.available() && craftCount > 1L && MagicRecipeProgression.singleUse(context, recipe)) {
+            availability = MagicRecipeProgression.singleUseBatch();
+        }
         if (!availability.available()) {
             setWaiting(availability.statusKey(), availability.statusDetail());
             return false;
@@ -751,6 +755,7 @@ public class CraftingTask {
             taskInputFluids.clear();
             taskInputKeys.clear();
             awaitingOutputFlush = true;
+            MagicRecipeProgression.complete(context, recipe);
         }
 
         // 产物写不下时保留在缓冲中逐 tick 重试，避免静默丢失

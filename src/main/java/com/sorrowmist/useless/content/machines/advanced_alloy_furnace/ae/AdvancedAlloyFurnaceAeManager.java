@@ -28,6 +28,7 @@ import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.chemical.F
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.io.FurnaceOutputPort;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
+import com.sorrowmist.useless.content.recipe.adapters.magic.MagicRecipeProgression;
 import com.sorrowmist.useless.core.config.ConfigManager;
 import com.sorrowmist.useless.energy.IEnergyManager;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.TrinityDispatchDiagnostics;
@@ -217,6 +218,7 @@ public final class AdvancedAlloyFurnaceAeManager {
     private final List<AETaskProgress> clientTaskProgressList = new ArrayList<>();
     private final Map<PendingPatternExecutionKey, PendingAEBatch> aePendingBatches = new HashMap<>();
     private final List<IPatternDetails> patterns = new ArrayList<>();
+    private final Map<AdvancedAlloyFurnaceRecipe, Boolean> oneTimePatternAvailability = new HashMap<>();
     private boolean patternRefreshPending;
     private final AtomicInteger activeAETaskCount = new AtomicInteger(0);
     private final AtomicInteger totalAEProgress = new AtomicInteger(0);
@@ -737,13 +739,27 @@ public final class AdvancedAlloyFurnaceAeManager {
             return this.pushCraftingPattern(craftingPattern, execution.operationsPerPush(), inputHolder);
         }
 
+        var recipe = original instanceof OmniversalPatternDetails omniversal ? omniversal.recipe() : null;
+        boolean singleUse = MagicRecipeProgression.singleUse(this.owner, recipe);
+        if (singleUse && (execution.operationsPerPush() != 1L
+                || !MagicRecipeProgression.check(this.owner, recipe).available()
+                || this.activeTasks.values().stream().anyMatch(task -> isSameOneTimeRecipe(recipe, task.getPattern())))) {
+            return false;
+        }
         synchronized (this.aePendingBatches) {
+            if (singleUse && this.aePendingBatches.values().stream()
+                    .anyMatch(batch -> isSameOneTimeRecipe(recipe, batch.pattern))) return false;
             PendingAEBatch batch = this.findOrCreateBatch(
                     original, execution.operationsPerPush(), inputHolder);
             batch.add(inputHolder);
         }
         this.sendAETaskProgressToClients();
         return true;
+    }
+
+    private boolean isSameOneTimeRecipe(AdvancedAlloyFurnaceRecipe recipe, IPatternDetails pattern) {
+        return pattern instanceof OmniversalPatternDetails omniversal
+                && MagicRecipeProgression.sameSingleUse(this.owner, recipe, omniversal.recipe());
     }
 
     public boolean isBusy() {
@@ -1262,7 +1278,8 @@ public final class AdvancedAlloyFurnaceAeManager {
             return false;
         }
         AdvancedAlloyFurnaceRecipe recipe = pattern.recipe();
-        if (recipe == null || !this.owner.isTaskRecipeAvailable(recipe)) {
+        if (recipe == null || MagicRecipeProgression.requiresPlayer(this.owner, recipe)
+                || !this.owner.isTaskRecipeAvailable(recipe)) {
             return false;
         }
         // 背压：与合成样板共用「回网队列」，同样只在硬上限拒收（折叠语义不建长任务，不占 activeTasks 名额）。
@@ -2059,13 +2076,17 @@ public final class AdvancedAlloyFurnaceAeManager {
 
     /** Rebuilds and publishes the provider at most once during a server tick. */
     public void tickPatternRefresh() {
-        if (!this.patternRefreshPending) {
-            return;
-        }
         Level level = this.owner.getLevel();
         if (level == null || level.isClientSide) {
             return;
         }
+        // Check the handful of one-time patterns for changes from any furnace or the player.
+        if (!this.patternRefreshPending && !this.oneTimePatternAvailability.isEmpty()) {
+            this.patternRefreshPending = this.oneTimePatternAvailability.entrySet().stream()
+                    .anyMatch(entry -> MagicRecipeProgression.check(this.owner, entry.getKey()).available()
+                            != entry.getValue());
+        }
+        if (!this.patternRefreshPending) return;
         if (!isPublishReady()) {
             // AE2 snapshots what a provider can craft, so publishing before the node joined a grid
             // would index this machine as unable to craft anything. Keep the request pending.
@@ -2103,6 +2124,7 @@ public final class AdvancedAlloyFurnaceAeManager {
             return;
         }
         this.patterns.clear();
+        this.oneTimePatternAvailability.clear();
         if (!this.owner.canPublishPatterns()) {
             OmniversalPatternDiagnostics.notPublished("alloy furnace " + this.owner.getBlockPos(), "<all>",
                     "this machine cannot publish patterns yet");
@@ -2119,6 +2141,12 @@ public final class AdvancedAlloyFurnaceAeManager {
                 try {
                     IPatternDetails pattern = AdvancedAlloyFurnacePatternResolver.decode(stack, level);
                     if (pattern != null && this.owner.acceptsPattern(pattern)) {
+                        if (pattern instanceof OmniversalPatternDetails omniversal
+                                && MagicRecipeProgression.singleUse(this.owner, omniversal.recipe())) {
+                            boolean available = MagicRecipeProgression.check(this.owner, omniversal.recipe()).available();
+                            this.oneTimePatternAvailability.put(omniversal.recipe(), available);
+                            if (!available) continue;
+                        }
                         this.patterns.add(pattern);
                         decoded++;
                     } else {

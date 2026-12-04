@@ -32,7 +32,8 @@ abstract class MagicMachineRecipeAdapter implements IRecipeAdapter<Recipe<?>> {
     @SuppressWarnings("unchecked")
     MagicMachineRecipeAdapter(String modId, String className, String mold) throws ClassNotFoundException {
         this.modId = modId;
-        this.moldId = new ResourceLocation(modId, mold);
+        this.moldId = mold == null ? null : mold.indexOf(':') >= 0
+                ? new ResourceLocation(mold) : new ResourceLocation(modId, mold);
         this.recipeClass = (Class<Recipe<?>>) Class.forName(
                 className, false, MagicMachineRecipeAdapter.class.getClassLoader());
     }
@@ -54,7 +55,8 @@ abstract class MagicMachineRecipeAdapter implements IRecipeAdapter<Recipe<?>> {
 
     @Override
     public final List<AdvancedAlloyFurnaceRecipe> convertAll(CoreRecipeHolder<Recipe<?>> holder, Level level) {
-        if (holder == null || !recipeClass.isInstance(holder.value()) || getMoldItem().isEmpty()) {
+        if (holder == null || !recipeClass.isInstance(holder.value())
+                || moldId != null && getMoldItem().isEmpty()) {
             return List.of();
         }
         try {
@@ -83,7 +85,7 @@ abstract class MagicMachineRecipeAdapter implements IRecipeAdapter<Recipe<?>> {
                 for (CountedIngredient input : converted.inputs()) {
                     AdapterUtils.mergeIngredient(required, input.ingredient(), input.count());
                 }
-                if (AdapterUtils.matchesRequired(items, required)
+                if (AdapterUtils.matchesMold(converted.mold(), mold) && AdapterUtils.matchesRequired(items, required)
                         && FluidIngredientAllocator.matchesLong(converted.inputFluids(), fluids, 1L)) {
                     matches.add(holder);
                     break;
@@ -96,7 +98,13 @@ abstract class MagicMachineRecipeAdapter implements IRecipeAdapter<Recipe<?>> {
     protected final List<AdvancedAlloyFurnaceRecipe> recipe(ResourceLocation id, List<CountedIngredient> inputs,
             List<FluidStack> fluidInputs, List<ItemStack> outputs, List<FluidStack> fluidOutputs,
             int tier, int ticks, long energy) {
-        if (inputs.isEmpty() && fluidInputs.isEmpty() || outputs.isEmpty() && fluidOutputs.isEmpty()
+        return recipe(id, getMoldItem(), inputs, fluidInputs, outputs, fluidOutputs, tier, ticks, energy);
+    }
+
+    protected final List<AdvancedAlloyFurnaceRecipe> recipe(ResourceLocation id, ItemStack mold,
+            List<CountedIngredient> inputs, List<FluidStack> fluidInputs, List<ItemStack> outputs,
+            List<FluidStack> fluidOutputs, int tier, int ticks, long energy) {
+        if (mold.isEmpty() || inputs.isEmpty() && fluidInputs.isEmpty() || outputs.isEmpty() && fluidOutputs.isEmpty()
                 || inputs.stream().anyMatch(input -> input.ingredient().isEmpty() || input.count() <= 0)
                 || fluidInputs.stream().anyMatch(FluidStack::isEmpty)
                 || outputs.stream().anyMatch(ItemStack::isEmpty)
@@ -107,7 +115,7 @@ abstract class MagicMachineRecipeAdapter implements IRecipeAdapter<Recipe<?>> {
                 fluidInputs.stream().map(LongSizedFluidIngredient::from).toList(), List.of(),
                 outputs.stream().map(ItemStack::copy).toList(), fluidOutputs.stream().map(FluidStack::copy).toList(),
                 List.of(), energy, Math.max(1, ticks), Ingredient.EMPTY, 0,
-                List.of(AdapterUtils.toMoldIngredient(getMoldItem())), AlloyFurnaceMode.NORMAL, tier));
+                List.of(AdapterUtils.toMoldIngredient(mold)), AlloyFurnaceMode.NORMAL, tier));
     }
 
     protected static Object call(Object target, String method) throws ReflectiveOperationException {

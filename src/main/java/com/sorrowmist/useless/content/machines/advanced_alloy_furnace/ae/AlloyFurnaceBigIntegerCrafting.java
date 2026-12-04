@@ -11,6 +11,7 @@ import com.sorrowmist.useless.core.config.ConfigManager;
 import com.sorrowmist.uselesscore.api.crafting.bigint.AlloyFurnaceBigIntegerOutput;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.catalyst.ResolvedCatalystEffect;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
+import com.sorrowmist.useless.content.recipe.adapters.magic.MagicRecipeProgression;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -433,7 +434,8 @@ public final class AlloyFurnaceBigIntegerCrafting {
                                                    long segmentBudget,
                                                    @NotNull BigInteger requested) {
         AdvancedAlloyFurnaceRecipe recipe = pattern.recipe();
-        if (recipe == null || !context.isTaskRecipeAvailable(recipe)) {
+        if (recipe == null || MagicRecipeProgression.requiresPlayer(context, recipe)
+                || !context.isTaskRecipeAvailable(recipe)) {
             return BigInteger.ZERO;
         }
         long manualOperations = SmartDoublingPatterns.manualOperationsPerPattern(recipe, pattern);

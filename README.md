@@ -10,14 +10,14 @@ Minecraft **1.20.1**, **Forge**, mod ID `useless_mod`.
 <!-- releases:start -->
 ## 下载 / Releases
 
-最新可安装 JAR、对应源码标签及校验文件见 [GitHub Releases](https://github.com/mybong9/Useless-CE-Unofficial/releases/latest)。
+各版本的 JAR、源码标签和更新说明见 [GitHub Releases](https://github.com/mybong9/Useless-CE-Unofficial/releases)。
 安装前请查看下方依赖版本表；构建用第三方 API JAR 不属于本模组发布文件。
 <!-- releases:end -->
 
 <!-- runtime-dependencies:start -->
 ## 运行环境与依赖版本
 
-对应发布版本：**1.4.25**。Minecraft **1.20.1 / Forge**，Java **17+**。
+对应发布版本为 **1.4.26**。Minecraft **1.20.1 / Forge**，Java **17+**。
 以下范围依据发布 JAR 的加载声明，其他模组仍需满足各自前置要求。
 
 ### 必需前置
@@ -26,7 +26,7 @@ Minecraft **1.20.1**, **Forge**, mod ID `useless_mod`.
 | --- | --- | --- |
 | `forge` | `[47,)` | 客户端、服务端 |
 | `useless_core` | `[1.0.14,)` | 客户端、服务端 |
-| `minecraft` | `[1.20.1,)` | 客户端、服务端 |
+| `minecraft` | `[1.20.1]` | 客户端、服务端 |
 | `ae2` | `[15.0.0,)` | 客户端、服务端 |
 
 ### 可选联动

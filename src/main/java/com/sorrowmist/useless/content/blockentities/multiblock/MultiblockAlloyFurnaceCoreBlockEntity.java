@@ -40,6 +40,7 @@ import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.parallel.A
 import com.sorrowmist.useless.content.multiblock.OmniversalCoilStats;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
+import com.sorrowmist.useless.content.recipe.adapters.magic.MagicRecipeProgression;
 import com.sorrowmist.useless.core.config.AlloyFurnaceTierRules;
 import com.sorrowmist.useless.core.config.ConfigManager;
 import com.sorrowmist.uselesscore.api.component.MultiblockRecoveryData;
@@ -576,6 +577,7 @@ public final class MultiblockAlloyFurnaceCoreBlockEntity extends BlockEntity imp
 
     @Override
     public AbstractContainerMenu createMenu(int containerId, Inventory inventory, Player player) {
+        MagicRecipeProgression.bindPlayer(this, player);
         return new MultiblockAlloyFurnaceMenu(containerId, inventory, worldPosition);
     }
 
