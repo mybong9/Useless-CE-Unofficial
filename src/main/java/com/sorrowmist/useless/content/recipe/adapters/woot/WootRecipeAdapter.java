@@ -28,6 +28,7 @@ public final class WootRecipeAdapter implements IRecipeAdapter<WootSyntheticReci
     @Override public ItemStack getMoldItem(){return null;}
     public static synchronized void invalidate(Level level){CACHE.remove(level.getRecipeManager());}
     public static void acceptClient(List<AdvancedAlloyFurnaceRecipe> recipes){clientRecipes=List.copyOf(recipes);}
+    public static boolean hasClientRecipes(){return !clientRecipes.isEmpty();}
     @Override public List<CoreRecipeHolder<WootSyntheticRecipe>> getGeneratedRecipes(Level level){
         if(level==null)return List.of();
         return recipes(level).stream().map(r->new CoreRecipeHolder<>(r.id(),new WootSyntheticRecipe(r))).toList();

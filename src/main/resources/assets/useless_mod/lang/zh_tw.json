@@ -601,6 +601,8 @@
   "useless_mod.configuration.omniversal_multiblock_alloy_furnace": "多方塊萬象合金爐",
   "useless_mod.configuration.omniversal_pattern_upload": "萬象樣板自動上傳",
   "useless_mod.configuration.omniversal_pattern_auto_upload": "啟用自動上傳",
+  "useless_mod.configuration.eco_crafting_pattern_auto_upload": "ECO 合成樣板自動上傳",
+  "useless_mod.configuration.eco_crafting_pattern_auto_upload.comment": "按下終端編碼按鈕後，合成樣板自動上傳至同一 AE 網路的普通或緊湊 ECO 樣板匯流排。安裝 EAEP 時優先使用 EAEP，隨後可由 ECO 原生上傳接手。兩條路徑都無法接收時，樣板留在終端。",
   "useless_mod.configuration.omniversal_pattern_auto_upload.comment": "編碼產出的萬象樣板是否自動上傳至同一AE網路中的多方塊樣板組件。關閉後樣板保留在編碼終端內，由玩家自行取出，與引入自動上傳之前的行為一致。",
   "useless_mod.configuration.omniversal_pattern_auto_upload.tooltip": "編碼產出的萬象樣板是否自動上傳至同一AE網路中的多方塊樣板組件。關閉後樣板保留在編碼終端內，由玩家自行取出，與引入自動上傳之前的行為一致。",
   "useless_mod.configuration.ore_generator": "礦石產生器",

@@ -608,7 +608,7 @@
   "useless_mod.configuration.jei_direct_pattern_encoding": "JEI 直接编码万象样板",
   "useless_mod.configuration.jei_direct_pattern_encoding.comment": "关闭时，JEI 拉取只选定配方。按终端编码按钮才消耗空白样板。",
   "useless_mod.configuration.eco_crafting_pattern_auto_upload": "ECO 合成样板自动上传",
-  "useless_mod.configuration.eco_crafting_pattern_auto_upload.comment": "按终端编码按钮生成合成样板后，通过 EAEP 上传到同网络的 ECO 样板总线。上传失败则保留在终端。",
+  "useless_mod.configuration.eco_crafting_pattern_auto_upload.comment": "按下终端编码按钮后，合成样板自动上传至同一 AE 网络的普通或紧凑 ECO 样板总线。安装 EAEP 时优先使用 EAEP，随后可由 ECO 原生上传接手。两条路径都无法接收时，样板留在终端。",
   "useless_mod.configuration.omniversal_pattern_auto_upload.comment": "编码产出的万象样板是否自动上传到同一AE网络中的多方块样板总成。关闭后样板保留在编码终端内，由玩家自行取出，与引入自动上传之前的行为一致。",
   "useless_mod.configuration.omniversal_pattern_auto_upload.tooltip": "编码产出的万象样板是否自动上传到同一AE网络中的多方块样板总成。关闭后样板保留在编码终端内，由玩家自行取出，与引入自动上传之前的行为一致。",
   "useless_mod.configuration.ore_generator": "矿石生成器",

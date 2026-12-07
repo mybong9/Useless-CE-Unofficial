@@ -20,6 +20,7 @@ import com.sorrowmist.useless.init.ModRecipeTypes;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeManager;
 import com.sorrowmist.uselesscore.api.recipe.CoreRecipeHolder;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.fluids.FluidStack;
@@ -514,10 +515,14 @@ public final class AlloyFurnaceRecipeCatalog {
             return;
         }
 
-        Object cacheKey = level.getRecipeManager();
+        invalidateForManager(level.getRecipeManager());
+    }
+
+    /** Discards the given connection or server's catalog without clearing other snapshots. */
+    public static void invalidateForManager(RecipeManager recipeManager) {
         synchronized (CACHE) {
-            GENERATIONS.put(cacheKey, currentGenerationLocked(cacheKey) + 1L);
-            CACHE.remove(cacheKey);
+            GENERATIONS.put(recipeManager, currentGenerationLocked(recipeManager) + 1L);
+            CACHE.remove(recipeManager);
         }
         CURRENT_RECIPE_COUNT.set(0);
         GENERATION.incrementAndGet();

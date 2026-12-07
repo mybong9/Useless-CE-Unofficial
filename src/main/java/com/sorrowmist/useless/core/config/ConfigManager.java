@@ -316,9 +316,10 @@ public class ConfigManager {
                 .translation("useless_mod.configuration.jei_direct_pattern_encoding")
                 .define("jei_direct_pattern_encoding", false);
         ECO_CRAFTING_PATTERN_AUTO_UPLOAD = SERVER_BUILDER
-                .comment("Upload newly encoded crafting patterns to an online ECO provider via ExtendedAE Plus.")
+                .comment("Upload crafting patterns after pressing Encode. Try ExtendedAE Plus first when installed,",
+                        "then use NeoECOAE's own upload handler for an available native or compact ECO provider.")
                 .translation("useless_mod.configuration.eco_crafting_pattern_auto_upload")
-                .define("eco_crafting_pattern_auto_upload", false);
+                .define("eco_crafting_pattern_auto_upload", true);
         SERVER_BUILDER.pop();
 
         SERVER_BUILDER.translation("useless_mod.configuration.ore_generator")

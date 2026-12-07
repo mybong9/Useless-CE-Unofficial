@@ -71,9 +71,8 @@ public abstract class PatternEncodingTermMenuMixin implements PatternEncodingTer
         var output = encodingLogic.getEncodedPatternInv();
         var before = output.getStackInSlot(0);
         original.call();
-        var after = output.getStackInSlot(0);
-        if (after != before && appeng.core.definitions.AEItems.CRAFTING_PATTERN.isSameAs(after)) {
-            EcoCraftingPatternUpload.upload(menu, player);
+        if (output.getStackInSlot(0) != before) {
+            EcoCraftingPatternUpload.upload(menu, player, output);
         }
     }
 }

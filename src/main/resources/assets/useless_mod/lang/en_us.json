@@ -608,7 +608,7 @@
   "useless_mod.configuration.jei_direct_pattern_encoding": "Encode Omniversal Patterns Directly from JEI",
   "useless_mod.configuration.jei_direct_pattern_encoding.comment": "When disabled, JEI selects the recipe and the terminal's Encode button creates the pattern.",
   "useless_mod.configuration.eco_crafting_pattern_auto_upload": "ECO Crafting Pattern Auto Upload",
-  "useless_mod.configuration.eco_crafting_pattern_auto_upload.comment": "Use EAEP to upload crafting patterns to an ECO pattern bus when encoded with the terminal button.",
+  "useless_mod.configuration.eco_crafting_pattern_auto_upload.comment": "Upload crafting patterns to a regular or compact ECO pattern bus on the same AE network after pressing Encode. Try EAEP first when installed, then ECO's built-in upload. The pattern stays in the terminal if neither route can accept it.",
   "useless_mod.configuration.omniversal_pattern_auto_upload.comment": "Whether a freshly encoded omniversal pattern is uploaded to a multiblock pattern assembly on the same AE grid. When disabled, the pattern stays in the encoding terminal for the player to move manually, matching the behavior before auto upload existed.",
   "useless_mod.configuration.omniversal_pattern_auto_upload.tooltip": "Whether a freshly encoded omniversal pattern is uploaded to a multiblock pattern assembly on the same AE grid. When disabled, the pattern stays in the encoding terminal for the player to move manually, matching the behavior before auto upload existed.",
   "useless_mod.configuration.ore_generator": "Ore Generator",
