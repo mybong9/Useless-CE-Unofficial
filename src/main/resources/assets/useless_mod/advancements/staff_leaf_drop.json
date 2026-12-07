@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "item": "useless_mod:wondrous_staff"
+    },
+    "title": {
+      "translate": "advancements.useless_mod.staff_leaf_drop.title"
+    },
+    "description": {
+      "translate": "advancements.useless_mod.staff_leaf_drop.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "criteria": {
+    "main": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "requirements": [
+    [
+      "main"
+    ]
+  ]
+}

@@ -4,11 +4,12 @@ package com.sorrowmist.useless.world.dimension;
  * Portions of the boundary, road, and center-marker generation algorithm are
  * adapted from GT New Horizons/PersonalSpace:
  * https://github.com/GTNewHorizons/PersonalSpace
- * PersonalSpace is licensed under LGPL-3.0; see LICENSES/PersonalSpace-LGPL-3.0.txt.
+ * PersonalSpace is licensed under LGPL-3.0; see META-INF/licenses/PersonalSpace-LGPL-3.0.txt.
  * The remaining generator code and platform-specific behavior are original.
  */
 
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.init.Blocks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +20,7 @@ import java.util.List;
  * <p>这是布局的唯一真相源——世界生成器（{@code AbstractPlasticPlatformGenerator}）与
  * 客户端预览（{@code PlatformPreview}）都调用这里，因此预览不会与实际生成结果脱节。
  *
- * <p><b>双侧安全</b>：本类只依赖 {@link DimensionGenerationConfig}、{@link BlockState}
+ * <p><b>双侧安全</b>：本类只依赖 {@link DimensionGenerationConfig}、{@link IBlockState}
  * 与 {@link PlatformStyle}，不引用 {@code WorldGenRegion} / {@code ChunkAccess} /
  * {@code ChunkGenerator} 等服务端专属类型，客户端可直接调用。
  */
@@ -52,7 +53,7 @@ public final class PlatformLayout {
 
     /* ================= 平台方块 ================= */
 
-    public static BlockState platformState(PlatformStyle style, DimensionGenerationConfig config,
+    public static IBlockState platformState(PlatformStyle style, DimensionGenerationConfig config,
                                            int chunkX, int chunkZ, int localX, int localZ) {
         if (config.mode() == DimensionGenerationConfig.Mode.MULTI) {
             return multiModePlatformState(style, config, chunkX, chunkZ, localX, localZ);
@@ -60,25 +61,25 @@ public final class PlatformLayout {
         return platformBlockState(style, config, localX, localZ);
     }
 
-    public static BlockState platformBlockState(PlatformStyle style, DimensionGenerationConfig config,
+    public static IBlockState platformBlockState(PlatformStyle style, DimensionGenerationConfig config,
                                                 int localX, int localZ) {
-        return switch (style.platformRole(localX, localZ)) {
-            case BORDER -> borderState(config);
-            case CENTER -> centerState(config);
-            case FILL -> fillState(config);
-        };
+        switch (style.platformRole(localX, localZ)) {
+            case BORDER: return borderState(config);
+            case CENTER: return centerState(config);
+            default: return fillState(config);
+        }
     }
 
-    public static BlockState borderState(DimensionGenerationConfig config) {
-        return config.borderBlock().defaultBlockState();
+    public static IBlockState borderState(DimensionGenerationConfig config) {
+        return config.borderState();
     }
 
-    public static BlockState fillState(DimensionGenerationConfig config) {
-        return config.fillBlock().defaultBlockState();
+    public static IBlockState fillState(DimensionGenerationConfig config) {
+        return config.fillState();
     }
 
-    public static BlockState centerState(DimensionGenerationConfig config) {
-        return config.centerBlock().defaultBlockState();
+    public static IBlockState centerState(DimensionGenerationConfig config) {
+        return config.centerState();
     }
 
     /**
@@ -89,7 +90,7 @@ public final class PlatformLayout {
      * 组内部（包括区块之间的接缝）全部是填充方块，中心方块以填充区居中，
      * 占 1 格或 2×2 格。
      */
-    private static BlockState multiModePlatformState(PlatformStyle style,
+    private static IBlockState multiModePlatformState(PlatformStyle style,
                                                      DimensionGenerationConfig config,
                                                      int chunkX, int chunkZ,
                                                      int localX, int localZ) {
@@ -124,7 +125,7 @@ public final class PlatformLayout {
         List<Integer> surfaces = new ArrayList<>();
         int top = topY(config);
         if (top >= minY && top < maxY
-                && !platformState(style, config, chunkX, chunkZ, localX, localZ).isAir()) {
+                && platformState(style, config, chunkX, chunkZ, localX, localZ).getBlock() != Blocks.AIR) {
             surfaces.add(top);
         }
         return surfaces;
@@ -139,7 +140,7 @@ public final class PlatformLayout {
     }
 
     /** 顶层装饰方块；无装饰时返回 {@code null}。 */
-    public static BlockState surfaceDecoration(PlatformStyle style, DimensionGenerationConfig config,
+    public static IBlockState surfaceDecoration(PlatformStyle style, DimensionGenerationConfig config,
                                                int chunkX, int chunkZ, int localX, int localZ) {
         // 多联模式不生成马路与边界装饰，平台由填充方块无缝连成一片。
         if (config.mode() == DimensionGenerationConfig.Mode.MULTI) return null;
@@ -189,9 +190,9 @@ public final class PlatformLayout {
                         : intersectionOffsetZ == 0 || intersectionOffsetZ == intersectionWidth - 1;
                 if (config.mode() == DimensionGenerationConfig.Mode.ROAD
                         && onIntersectionEdgeX && onIntersectionEdgeZ) {
-                    return config.roadBlockB().defaultBlockState();
+                    return config.roadStateB();
                 }
-                return config.roadBlockA().defaultBlockState();
+                return config.roadStateA();
             }
             if (roadX) {
                 int offset = (chunkModX - intervalX) * 16 + localX - roadStartBoundaryWidth;
@@ -229,16 +230,16 @@ public final class PlatformLayout {
             int areaZ = mod(chunkZ * 16 + localZ, periodBlocksZ);
             if (areaX < areaWidthX && areaZ < areaWidthZ
                     && style.isCenterMarkerPosition(areaX, areaZ, centerX, centerZ)) {
-                return config.centerMarkerBlock().defaultBlockState();
+                return config.centerMarkerState();
             }
         }
         return null;
     }
 
-    private static BlockState roadBlockState(DimensionGenerationConfig config, int offsetInRoad,
+    private static IBlockState roadBlockState(DimensionGenerationConfig config, int offsetInRoad,
                                              int alongRoad, int roadWidthBlocks, int centerLineWidth) {
         if (offsetInRoad == 0 || offsetInRoad == roadWidthBlocks - 1) {
-            return config.roadBlockB().defaultBlockState();
+            return config.roadStateB();
         }
         if (roadWidthBlocks >= 4) {
             int center = roadWidthBlocks / 2;
@@ -247,15 +248,14 @@ public final class PlatformLayout {
                     : offsetInRoad == center || offsetInRoad == center - 1;
             if (onCenterLine
                     && mod(alongRoad + 2, 8) < 4) {
-                return config.roadBlockC().defaultBlockState();
+                return config.roadStateC();
             }
         }
-        return config.roadBlockA().defaultBlockState();
+        return config.roadStateA();
     }
 
-    private static BlockState boundaryState(DimensionGenerationConfig config, int worldX, int worldZ) {
-        return (((worldX + worldZ) & 1) == 0
-                ? config.boundaryBlockA() : config.boundaryBlockB()).defaultBlockState();
+    private static IBlockState boundaryState(DimensionGenerationConfig config, int worldX, int worldZ) {
+        return ((worldX + worldZ) & 1) == 0 ? config.boundaryStateA() : config.boundaryStateB();
     }
 
     /* ================= 周期判定 ================= */

@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "normal": {
+      "model": "useless_mod:quad_chunk_odd_dimension_block"
+    }
+  }
+}

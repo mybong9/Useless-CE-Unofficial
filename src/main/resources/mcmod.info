@@ -1,0 +1,11 @@
+[
+  {
+    "modid": "useless_mod",
+    "name": "Useless Mod",
+    "description": "Community backport of Useless Mod, including the Chronoshift Staff and platform dimensions. AE integration for ${aeName}.",
+    "version": "${version}",
+    "mcversion": "1.12.2",
+    "authorList": ["SorrowMist", "mybong9"],
+    "credits": "Useless Core, Useless Mod and Useless Stretcher contributors"
+  }
+]

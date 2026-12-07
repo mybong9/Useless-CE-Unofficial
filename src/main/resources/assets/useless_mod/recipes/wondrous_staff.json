@@ -1,0 +1,26 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": [
+    " C*",
+    " PC",
+    "B  "
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:clock"
+    },
+    "*": {
+      "item": "minecraft:nether_star"
+    },
+    "P": {
+      "item": "minecraft:diamond_pickaxe"
+    },
+    "B": {
+      "item": "minecraft:blaze_rod"
+    }
+  },
+  "result": {
+    "item": "useless_mod:wondrous_staff",
+    "count": 1
+  }
+}

@@ -1,7 +1,7 @@
 {
   "variants": {
-    "": {
-      "model": "useless_mod:block/teleport_block_2"
+    "normal": {
+      "model": "useless_mod:teleport_block_2"
     }
   }
 }

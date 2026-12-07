@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "useless_mod:items/chronoshift_staff"
+  }
+}

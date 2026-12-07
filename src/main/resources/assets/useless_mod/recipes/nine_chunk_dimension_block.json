@@ -1,0 +1,17 @@
+{
+  "type": "forge:ore_shaped",
+  "pattern": [
+    "PPP",
+    "PPP",
+    "PPP"
+  ],
+  "key": {
+    "P": {
+      "item": "useless_mod:teleport_block_2"
+    }
+  },
+  "result": {
+    "item": "useless_mod:nine_chunk_dimension_block",
+    "count": 1
+  }
+}

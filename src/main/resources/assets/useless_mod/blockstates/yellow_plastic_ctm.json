@@ -1,7 +1,7 @@
 {
   "variants": {
-    "": {
-      "model": "useless_mod:block/plastic/glow"
+    "normal": {
+      "model": "useless_mod:plastic_ctm"
     }
   }
 }

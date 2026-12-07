@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:block/cube_all",
-  "textures": {
-    "all": "useless_mod:block/multiblock_alloy_furnace/omniversal_trigram_li"
-  }
-}

@@ -1,0 +1,11 @@
+NightConfig 3.6.4
+TheElectronWill and NightConfig contributors
+https://github.com/TheElectronWill/Night-Config
+
+This mod contains the unmodified NightConfig core and TOML modules, distributed
+under the GNU Lesser General Public License v3.0. A copy of the LGPL is in
+META-INF/licenses/PersonalSpace-LGPL-3.0.txt.
+
+Corresponding source for the included version:
+https://repo.maven.apache.org/maven2/com/electronwill/night-config/core/3.6.4/core-3.6.4-sources.jar
+https://repo.maven.apache.org/maven2/com/electronwill/night-config/toml/3.6.4/toml-3.6.4-sources.jar

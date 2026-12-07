@@ -1,8 +1,0 @@
-{
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "useless_mod:item/augment/useless_integral_component_tier_2",
-    "layer1": "useless_mod:item/augment/upgrade_augment_1_lights",
-    "layer2": "useless_mod:item/augment/upgrade_augment_1_anim"
-  }
-}
