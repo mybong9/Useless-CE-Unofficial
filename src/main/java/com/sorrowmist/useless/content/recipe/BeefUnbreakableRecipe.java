@@ -9,6 +9,7 @@ import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.crafting.CustomRecipe;
 import net.minecraft.world.item.crafting.RecipeSerializer;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 
 /**
@@ -17,7 +18,8 @@ import net.minecraft.world.level.Level;
  * 一个 {@link CustomRecipe}（特殊配方，{@code isSpecial() == true}，不占配方书）：
  * <ul>
  *   <li>合成格里恰好有 <b>1 个</b>非造化杖物品，且<b>至少 1 个</b>造化杖变体；</li>
- *   <li>该物品<b>尚未</b>带 {@code DataComponents.UNBREAKABLE}（已不可破坏的不再参与）；</li>
+ *   <li>该物品<b>尚未</b>带 {@code Unbreakable}；</li>
+ *   <li>同一摆法没有匹配的其他配方，合成工具配方优先；</li>
  *   <li>2×2 与 3×3 都可用（{@link #canCraftInDimensions}）。</li>
  * </ul>
  * 产出 = 该物品本体（保留 NBT / 组件），额外打上 {@code UNBREAKABLE}。
@@ -33,7 +35,11 @@ public class BeefUnbreakableRecipe extends CustomRecipe {
 
     @Override
     public boolean matches(CraftingContainer input, Level level) {
-        return findTarget(input) != null;
+        if (findTarget(input) == null) {
+            return false;
+        }
+        return level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING).stream()
+                .noneMatch(recipe -> !(recipe instanceof BeefUnbreakableRecipe) && recipe.matches(input, level));
     }
 
     @Override
