@@ -43,8 +43,16 @@ public final class OriginalAeStaffStyle {
                                   int x, int y, int w, int h, boolean active, boolean selected) {
         int centerY = y + (h - font.lineHeight + 1) / 2;
         int textX = x + (w - font.width(label)) / 2;
-        int color = !active ? TEXT : selected ? 0xFF517497 : HIGHLIGHT;
         // Match original AE2Button's explicit one-pixel baseline relief.
-        graphics.drawString(font, label, textX, centerY - (!active ? -1 : selected ? 0 : 1), color, false);
+        graphics.drawString(font, label, textX, centerY + buttonTextOffset(active, selected),
+                buttonTextColor(active, selected), false);
+    }
+
+    static int buttonTextColor(boolean active, boolean pressed) {
+        return !active ? TEXT : pressed ? 0xFF517497 : HIGHLIGHT;
+    }
+
+    static int buttonTextOffset(boolean active, boolean pressed) {
+        return !active ? 1 : pressed ? 0 : -1;
     }
 }

@@ -61,6 +61,7 @@ public class ModeWheelScreen extends Screen {
     }
     private static final int PANEL_MAX_WIDTH = 480;
     private static final int PANEL_MARGIN = 10;
+    private static final int SCROLLBAR_SPACE = 10;
     private static final int HEADER_HEIGHT = 42;
     private static final int NORMAL_FOOTER_HEIGHT = 20;
     private static final int EDITOR_FOOTER_HEIGHT = 38;
@@ -70,8 +71,9 @@ public class ModeWheelScreen extends Screen {
     private static final int CARD_BOTTOM_PADDING = 6;
     private static final int MODULE_HEIGHT = 20;
     private static final int MODULE_GAP = 4;
-    /** 连锁等价组齿轮图标的边长（画在连锁挖掘模块按钮右端）。 */
-    private static final int GEAR_SIZE = 34;
+    private static final int MIN_MODE_WIDTH = 50;
+    private static final int SETTINGS_WIDTH = 34;
+    private static final int SETTINGS_GAP = 3;
     private PressableAE2Button chainSettingsButton, areaDamageSettingsButton;
     private BeefToolLayout.Group resizingGroup;
     private int groupStartWidth,groupStartHeight;
@@ -164,14 +166,15 @@ public class ModeWheelScreen extends Screen {
 
     private void calculatePanelBounds() {
         calculateUiScale();
+        StaffUiPreferences.load();
         int availableWidth = Math.max(1, uiWidth - PANEL_MARGIN * 2);
         int availableHeight = Math.max(1, uiHeight - PANEL_MARGIN * 2);
-        int desiredWidth = desiredContentWidth() + PANEL_MARGIN * 2;
-        int desiredHeight = HEADER_HEIGHT + desiredContentHeight()
-                + (editing ? EDITOR_FOOTER_HEIGHT : NORMAL_FOOTER_HEIGHT);
-        StaffUiPreferences.load();
+        int desiredWidth = desiredContentWidth() + PANEL_MARGIN * 2 + SCROLLBAR_SPACE;
         panelWidth = Mth.clamp(StaffUiPreferences.width > 0 ? StaffUiPreferences.width : Math.min(PANEL_MAX_WIDTH, desiredWidth),
                 Math.min(280, availableWidth), availableWidth);
+        int contentWidth = panelWidth - PANEL_MARGIN * 2 - SCROLLBAR_SPACE;
+        int footerHeight = editing ? EDITOR_FOOTER_HEIGHT : NORMAL_FOOTER_HEIGHT;
+        int desiredHeight = HEADER_HEIGHT + desiredContentHeight(contentWidth) + footerHeight;
         panelHeight = Mth.clamp(StaffUiPreferences.height > 0 ? StaffUiPreferences.height : Math.min(DESIGN_HEIGHT, desiredHeight),
                 Math.min(170, availableHeight), availableHeight);
         panelLeft = resizeLeft < 0 ? (uiWidth - panelWidth) / 2
@@ -180,9 +183,8 @@ public class ModeWheelScreen extends Screen {
                 : Mth.clamp(resizeTop, PANEL_MARGIN, Math.max(PANEL_MARGIN, uiHeight - panelHeight - PANEL_MARGIN));
 
         contentLeft = panelLeft + PANEL_MARGIN;
-        contentRight = panelLeft + panelWidth - PANEL_MARGIN - 10;
+        contentRight = contentLeft + contentWidth;
         contentTop = panelTop + HEADER_HEIGHT;
-        int footerHeight = editing ? EDITOR_FOOTER_HEIGHT : NORMAL_FOOTER_HEIGHT;
         contentBottom = Math.max(contentTop + 1, panelTop + panelHeight - footerHeight);
     }
 
@@ -219,19 +221,19 @@ public class ModeWheelScreen extends Screen {
         return Math.max(0, minimumPanelWidth - PANEL_MARGIN * 2);
     }
 
-    private int desiredContentHeight() {
+    private int desiredContentHeight(int contentWidth) {
         BeefToolLayout.Page page = currentPageObject();
         int rawY = CONTENT_PADDING;
         if (editing) {
-            rawY += cardHeight(1, visibleModules(layout.unassignedModules()).size(),
-                    moduleColumns(visibleModules(layout.unassignedModules()).size())) + CARD_GAP;
+            rawY += cardHeight(contentWidth, visibleModules(layout.unassignedModules())) + CARD_GAP;
         }
+        int[] widths = fitColumnWidths(sumGroupColumnWidths(page), contentWidth);
         int[] bottoms = {rawY, rawY};
         for (BeefToolLayout.Group group : page.groups()) {
             if (BeefToolModuleRegistry.isGroupHidden(group)) continue;
-            List<String> modules = visibleModules(group.modules());
             int column = bottoms[0] <= bottoms[1] ? 0 : 1;
-            bottoms[column] += cardHeight(1, modules.size(), moduleColumns(modules.size())) + CARD_GAP;
+            bottoms[column] += groupHeight(group, Math.min(widths[column], naturalGroupWidth(group)),
+                    visibleModules(group.modules())) + CARD_GAP;
         }
         return Math.max(rawY, Math.max(bottoms[0], bottoms[1])) + CONTENT_PADDING;
     }
@@ -256,29 +258,28 @@ public class ModeWheelScreen extends Screen {
         int titleWidth = font == null ? 80 : font.width(group.name()) + 30;
         if (modules.isEmpty()) return Math.max(100, titleWidth);
         int buttonWidth = modules.size() == 1
-                ? moduleButtonWidth(group.modules())
+                ? moduleButtonWidth(modules)
                 : commonModuleWidth(currentPageObject());
-        int columns = moduleColumns(modules.size());
-        int contentWidth = columns == 1
+        int contentWidth = modules.size() == 1
                 ? buttonWidth
                 : buttonWidth * 2 + MODULE_GAP;
-        return Math.max(titleWidth, contentWidth + 10);
+        return Math.max(100, Math.max(titleWidth, contentWidth + 10));
     }
 
     private int naturalModuleRowWidth(List<String> moduleIds) {
         List<String> modules = visibleModules(moduleIds);
         if (modules.isEmpty()) return 140;
         int buttonWidth = modules.size() == 1
-                ? moduleButtonWidth(moduleIds)
+                ? moduleButtonWidth(modules)
                 : commonModuleWidth(currentPageObject());
-        int columns = moduleColumns(modules.size());
-        return (columns == 1 ? buttonWidth : buttonWidth * 2 + MODULE_GAP) + 10;
+        return (modules.size() == 1 ? buttonWidth : buttonWidth * 2 + MODULE_GAP) + 10;
     }
 
     private int moduleButtonWidth(List<String> moduleIds) {
-        int width = 50;
-        for (String id : visibleModules(moduleIds)) {
-            width = Math.max(width, font == null ? 80 : font.width(buttonMessage(id)) + 8);
+        int width = MIN_MODE_WIDTH;
+        for (String id : moduleIds) {
+            int labelWidth = font == null ? 80 : font.width(buttonMessage(id)) + DarkButton.LABEL_INSET * 2;
+            width = Math.max(width, Math.max(MIN_MODE_WIDTH, labelWidth) + settingsSpace(id));
         }
         return width;
     }
@@ -287,34 +288,45 @@ public class ModeWheelScreen extends Screen {
 
     /** 整页统一的按钮宽度：所有含两个以上按钮的分组取齐，保证各分组外观一致。 */
     private int commonModuleWidth(BeefToolLayout.Page page) {
-        int width = 50;
+        int width = MIN_MODE_WIDTH;
         for (BeefToolLayout.Group group : page.groups()) {
             if (BeefToolModuleRegistry.isGroupHidden(group)) continue;
             List<String> modules = visibleModules(group.modules());
             if (modules.size() < 2) continue;
-            for (String id : modules) {
-                width = Math.max(width, font == null ? 80 : font.width(buttonMessage(id)) + 8);
-            }
+            width = Math.max(width, moduleButtonWidth(modules));
         }
         if (editing) {
             List<String> modules = visibleModules(layout.unassignedModules());
             if (modules.size() >= 2) {
-                for (String id : modules) {
-                    width = Math.max(width, font == null ? 80 : font.width(buttonMessage(id)) + 8);
-                }
+                width = Math.max(width, moduleButtonWidth(modules));
             }
         }
         return width;
     }
 
-    private int moduleColumns(int moduleCount) {
-        return moduleCount <= 1 ? 1 : 2;
+    private int moduleColumns(int width, List<String> modules) {
+        if (width < 150 || modules.size() <= 1) return 1;
+        int halfRow = (width - 10 - MODULE_GAP) / 2;
+        for (String id : modules) {
+            if (halfRow < MIN_MODE_WIDTH + settingsSpace(id)) return 1;
+        }
+        return 2;
+    }
+
+    private int settingsSpace(String id) {
+        return !editing && (BeefToolModuleRegistry.ENHANCED_CHAIN_MINING.equals(id)
+                || BeefToolModuleRegistry.BEEF_AOE_DAMAGE.equals(id)) ? SETTINGS_WIDTH + SETTINGS_GAP : 0;
     }
 
     private int pageNavigationLeft() {
         int right = panelLeft + panelWidth - PANEL_MARGIN;
         int actionWidth = editing ? 50 : 70;
         return right - actionWidth - 106;
+    }
+
+    private int titleWidth() {
+        int available = pageNavigationLeft() - (panelLeft + PANEL_MARGIN) - (editing ? 72 : 4);
+        return Math.max(1, Math.min(font.width(title), available));
     }
 
     private void createToolbarWidgets() {
@@ -354,24 +366,26 @@ public class ModeWheelScreen extends Screen {
 
         int footerY = panelTop + panelHeight - 18;
         int footerX = panelLeft + PANEL_MARGIN;
+        int footerButtonWidth = Math.min(58, (panelWidth - PANEL_MARGIN * 2 - MODULE_GAP * 4) / 5);
+        int footerStep = footerButtonWidth + MODULE_GAP;
         addToolbarButton(new DarkButton(
-                footerX, footerY, 54, 14,
+                footerX, footerY, footerButtonWidth, 14,
                 Component.translatable("gui.useless_mod.mode_config.add_page"), ignored -> addPage()));
-        footerX += 58;
+        footerX += footerStep;
         addToolbarButton(new DarkButton(
-                footerX, footerY, 54, 14,
+                footerX, footerY, footerButtonWidth, 14,
                 Component.translatable("gui.useless_mod.mode_config.delete_page"), ignored -> deletePage()));
-        footerX += 58;
+        footerX += footerStep;
         addToolbarButton(new DarkButton(
-                footerX, footerY, 58, 14,
+                footerX, footerY, footerButtonWidth, 14,
                 Component.translatable("gui.useless_mod.mode_config.add_group"), ignored -> addGroup()));
-        footerX += 62;
+        footerX += footerStep;
         addToolbarButton(new DarkButton(
-                footerX, footerY, 58, 14,
+                footerX, footerY, footerButtonWidth, 14,
                 Component.translatable("gui.useless_mod.mode_config.export"), ignored -> exportLayout()));
-        footerX += 62;
+        footerX += footerStep;
         addToolbarButton(new DarkButton(
-                footerX, footerY, 58, 14,
+                footerX, footerY, footerButtonWidth, 14,
                 Component.translatable("gui.useless_mod.mode_config.import"), ignored -> importLayout()));
     }
 
@@ -387,9 +401,9 @@ public class ModeWheelScreen extends Screen {
                     buttonMessage(module.id()), ignored -> onModeSelected(module.id())));
             modeButtons.add(new ModeButton(module.id(), button));
         }
-        chainSettingsButton = addRenderableWidget(new DarkButton(0, 0, GEAR_SIZE, MODULE_HEIGHT,
+        chainSettingsButton = addRenderableWidget(new DarkButton(0, 0, SETTINGS_WIDTH, MODULE_HEIGHT,
                 Component.translatable("gui.useless_mod.staff_ui.chain_settings"), ignored -> openChainSettings()));
-        areaDamageSettingsButton = addRenderableWidget(new DarkButton(0, 0, GEAR_SIZE, MODULE_HEIGHT,
+        areaDamageSettingsButton = addRenderableWidget(new DarkButton(0, 0, SETTINGS_WIDTH, MODULE_HEIGHT,
                 Component.translatable("gui.useless_mod.staff_ui.chain_settings"),
                 ignored -> minecraft.setScreen(UselessConfigScreen.forAreaDamage(this))));
         positionModeButtons();
@@ -403,8 +417,8 @@ public class ModeWheelScreen extends Screen {
 
     private void createEditorNameFields() {
         BeefToolLayout.Page page = currentPageObject();
-        int pageFieldX = panelLeft + PANEL_MARGIN + font.width(title) + 10;
-        int pageFieldWidth = Math.min(150, Math.max(64, pageNavigationLeft() - pageFieldX - 8));
+        int pageFieldX = panelLeft + PANEL_MARGIN + titleWidth() + 4;
+        int pageFieldWidth = Math.min(150, pageNavigationLeft() - pageFieldX - 4);
         pageNameField = new EditBox(font, pageFieldX, panelTop + 4, pageFieldWidth, 14,
                 Component.translatable("gui.useless_mod.mode_config.page_name"));
         configureNameField(pageNameField);
@@ -445,7 +459,7 @@ public class ModeWheelScreen extends Screen {
         int rawY = contentTop + CONTENT_PADDING;
         if (editing) {
             List<String> unassigned = visibleModules(layout.unassignedModules());
-            int height = cardHeight(contentRight - contentLeft, unassigned.size(), moduleColumns(unassigned.size()));
+            int height = cardHeight(contentRight - contentLeft, unassigned);
             rawCards.add(new RawCard(-1, -1, contentLeft, rawY,
                     contentRight - contentLeft, height, true, unassigned));
             rawY += height + CARD_GAP;
@@ -461,9 +475,7 @@ public class ModeWheelScreen extends Screen {
             int column = columnBottoms[0] <= columnBottoms[1] ? 0 : 1;
             int left = contentLeft + (column == 0 ? 0 : columnWidths[0] + CARD_GAP);
             int cardWidth = Math.min(columnWidths[column],naturalGroupWidth(group));
-            int height = cardHeight(cardWidth, visibleModules.size(), moduleColumns(visibleModules.size()));
-            int[] size=StaffUiPreferences.groups.get(groupSizeKey(group));
-            if(size!=null)height=Math.max(height,size[1]);
+            int height = groupHeight(group, cardWidth, visibleModules);
             int top = columnBottoms[column];
             rawCards.add(new RawCard(currentPage(), groupIndex, left, top,
                     cardWidth, height, false, visibleModules));
@@ -480,8 +492,9 @@ public class ModeWheelScreen extends Screen {
             CardLayout card = new CardLayout(raw.pageIndex(), raw.groupIndex(), raw.left(),
                     raw.top() - scrollOffset, raw.width(), raw.height(), raw.unassigned(), raw.modules());
             cardLayouts.add(card);
+            int columns = moduleColumns(card.width(), card.modules());
             for (int moduleIndex = 0; moduleIndex < card.modules().size(); moduleIndex++) {
-                Rect rect = moduleRect(card, moduleIndex);
+                Rect rect = moduleRect(card, columns, moduleIndex);
                 moduleLayouts.add(new ModuleLayout(card.pageIndex(), card.groupIndex(),
                         card.unassigned(), card.modules().get(moduleIndex), moduleIndex, rect));
             }
@@ -495,27 +508,26 @@ public class ModeWheelScreen extends Screen {
         int usable = Math.max(2, availableWidth - CARD_GAP);
         int naturalTotal = Math.max(1, left + right);
         if (naturalTotal <= usable) return new int[]{left, right};
-        int fittedLeft = Math.max(1, usable * left / naturalTotal);
-        int fittedRight = Math.max(1, usable - fittedLeft);
-        return new int[]{fittedLeft, fittedRight};
+        int minimum = Math.min(100, usable / 2);
+        int fittedLeft = Mth.clamp(usable * left / naturalTotal, minimum, usable - minimum);
+        return new int[]{fittedLeft, usable - fittedLeft};
     }
 
-    private int cardHeight(int width, int moduleCount, int columns) {
-        if(width<150)columns=1;
-        int rows = Math.max(1, (moduleCount + columns - 1) / columns);
+    private int groupHeight(BeefToolLayout.Group group, int width, List<String> modules) {
+        int height = cardHeight(width, modules);
+        int[] saved = StaffUiPreferences.groups.get(groupSizeKey(group));
+        return saved == null ? height : Math.max(height, saved[1]);
+    }
+
+    private int cardHeight(int width, List<String> modules) {
+        int columns = moduleColumns(width, modules);
+        int rows = Math.max(1, (modules.size() + columns - 1) / columns);
         return CARD_HEADER_HEIGHT + rows * MODULE_HEIGHT
                 + Math.max(0, rows - 1) * MODULE_GAP + CARD_BOTTOM_PADDING;
     }
 
-    private Rect moduleRect(CardLayout card, int index) {
-        int columns = card.width()<150?1:moduleColumns(card.modules().size());
-        List<String> sourceModules = card.unassigned()
-                ? layout.unassignedModules()
-                : groupAt(card.pageIndex(), card.groupIndex()).modules();
-        int buttonWidth = visibleModules(sourceModules).size() == 1
-                ? moduleButtonWidth(sourceModules)
-                : commonModuleWidth(currentPageObject());
-        buttonWidth=Math.max(1,(card.width()-10-(columns-1)*MODULE_GAP)/columns);
+    private Rect moduleRect(CardLayout card, int columns, int index) {
+        int buttonWidth = Math.max(1, (card.width() - 10 - (columns - 1) * MODULE_GAP) / columns);
         int column = index % columns;
         int row = index / columns;
         return new Rect(card.left() + 5 + column * (buttonWidth + MODULE_GAP),
@@ -537,9 +549,7 @@ public class ModeWheelScreen extends Screen {
             ModuleLayout module = moduleLayouts.get(i);
             modeButton.button().setX(module.rect().left());
             modeButton.button().setY(module.rect().top());
-            boolean hasSettings = BeefToolModuleRegistry.ENHANCED_CHAIN_MINING.equals(module.id())
-                    || BeefToolModuleRegistry.BEEF_AOE_DAMAGE.equals(module.id());
-            modeButton.button().setWidth(module.rect().width() - (hasSettings ? GEAR_SIZE + 3 : 0));
+            modeButton.button().setWidth(module.rect().width() - settingsSpace(module.id()));
             modeButton.button().setHeight(module.rect().height());
             modeButton.button().visible = intersectsContent(module.rect());
             modeButton.button().active = !awaitingLayout;
@@ -1129,13 +1139,13 @@ public class ModeWheelScreen extends Screen {
         mouseX = (int) toUiX(mouseX);
         mouseY = (int) toUiY(mouseY);
         drawPanel(graphics, panelLeft, panelTop, panelWidth, panelHeight);
-        graphics.drawString(font, title, panelLeft + PANEL_MARGIN, panelTop + 7,
-                textColor(), false);
+        StaffGlass.drawLabel(graphics, font, title, panelLeft + PANEL_MARGIN, panelTop + 4,
+                titleWidth(), 14, textColor(), false);
         drawPageTabs(graphics);
 
         if (awaitingLayout) {
-            graphics.drawString(font, Component.translatable("gui.useless_mod.mode_config.loading"),
-                    panelLeft + PANEL_MARGIN, contentTop + 8, mutedColor(), false);
+            StaffGlass.drawLabel(graphics, font, Component.translatable("gui.useless_mod.mode_config.loading"),
+                    contentLeft, contentTop + 4, contentRight - contentLeft, 18, mutedColor(), false);
         } else {
             enableContentScissor(graphics);
             try {
@@ -1201,12 +1211,13 @@ public class ModeWheelScreen extends Screen {
             drawInset(graphics, card.left(), card.top(),
                     card.left() + card.width(), card.top() + card.height());
             if (card.unassigned()) {
-                graphics.drawString(font,
+                StaffGlass.drawLabel(graphics, font,
                         Component.translatable("gui.useless_mod.mode_config.unassigned"),
-                        card.left() + 6, card.top() + 4, textColor(), false);
+                        card.left() + 6, card.top() + 2, card.width() - 12, 14, textColor(), false);
             } else if (!editing) {
-                graphics.drawString(font, groupAt(card.pageIndex(), card.groupIndex()).name(),
-                        card.left() + 6, card.top() + 4, textColor(), false);
+                Component name = Component.literal(groupAt(card.pageIndex(), card.groupIndex()).name());
+                StaffGlass.drawLabel(graphics, font, name, card.left() + 6, card.top() + 2,
+                        card.width() - 12, 14, textColor(), false);
             } else {
                 graphics.drawString(font, Component.literal("::"),
                         card.left() + 2, card.top() + 4, mutedColor(), false);
@@ -1215,9 +1226,9 @@ public class ModeWheelScreen extends Screen {
                         ERROR_TEXT_COLOR, false);
             }
             if (card.modules().isEmpty()) {
-                graphics.drawString(font,
+                StaffGlass.drawLabel(graphics, font,
                         Component.translatable("gui.useless_mod.mode_config.empty"),
-                        card.left() + 6, card.top() + CARD_HEADER_HEIGHT + 4,
+                        card.left() + 6, card.top() + CARD_HEADER_HEIGHT, card.width() - 12, MODULE_HEIGHT,
                         mutedColor(), false);
             }
             graphics.pose().popPose();
@@ -1236,11 +1247,10 @@ public class ModeWheelScreen extends Screen {
             boolean hovered = module.rect().contains(mouseX, mouseY);
             StaffGlass.button(graphics, module.rect().left(), module.rect().top(),
                     module.rect().width(), module.rect().height(), true, hovered, false);
-            Component message = buttonMessage(module.id());
-            String text = font.plainSubstrByWidth(message.getString(), Math.max(1, module.rect().width() - 6));
             int textColor = hovered ? textColor() : subtleColor();
-            graphics.drawString(font, text, module.rect().left() + 3,
-                    module.rect().top() + 5, textColor, false);
+            Rect bounds = module.rect();
+            StaffGlass.drawLabel(graphics, font, buttonMessage(module.id()), bounds.left() + DarkButton.LABEL_INSET,
+                    bounds.top() + 1, bounds.width() - DarkButton.LABEL_INSET * 2, bounds.height() - 2, textColor, true);
             graphics.pose().popPose();
         }
         if (drag != null && drag.moved) {
@@ -1248,20 +1258,19 @@ public class ModeWheelScreen extends Screen {
                 int left=(int)drag.mouseX-80,top=(int)drag.mouseY-12;
                 var modules=visibleModules(drag.group.modules());
                 drawInset(graphics,left,top,left+170,top+26+modules.size()*24);
-                graphics.drawString(font,drag.group.name(),left+6,top+5,textColor(),false);
+                StaffGlass.drawLabel(graphics, font, Component.literal(drag.group.name()),
+                        left + 6, top + 2, 158, 16, textColor(), false);
                 for(int i=0;i<modules.size();i++)drawManualButton(graphics,left+5,top+24+i*24,160,20,
                     buttonMessage(modules.get(i)),new Rect(left+5,top+24+i*24,160,20),mouseX,mouseY);
                 return;
             }
-            String text = drag.kind == DragKind.MODULE
-                    ? buttonMessage(drag.moduleId).getString()
-                    : drag.kind == DragKind.GROUP ? drag.group.name() : drag.page.name();
+            Component text = drag.kind == DragKind.MODULE
+                    ? buttonMessage(drag.moduleId) : Component.literal(drag.page.name());
             int ghostWidth = Math.min(150, font.width(text) + 8);
             int left = Mth.clamp((int) (drag.mouseX - ghostWidth / 2), 0, Math.max(0, uiWidth - ghostWidth));
             int top = Mth.clamp((int) (drag.mouseY - 10), 0, Math.max(0, uiHeight - 20));
             graphics.fill(left, top, left + ghostWidth, top + 18, 0xEE20242C);
-            graphics.drawString(font, font.plainSubstrByWidth(text, ghostWidth - 6), left + 3, top + 5,
-                    0xFFFFFFFF, false);
+            StaffGlass.drawLabel(graphics, font, text, left + 3, top + 1, ghostWidth - 6, 16, 0xFFFFFFFF, false);
         }
     }
 
@@ -1280,8 +1289,8 @@ public class ModeWheelScreen extends Screen {
             pageTabRects.add(rect);
             boolean selected = index == currentPage();
             StaffGlass.button(graphics, rect.left(), rect.top(), rect.width(), rect.height(), true, false, selected);
-            String name = font.plainSubstrByWidth(layout.pages().get(index).name(), rect.width() - 6);
-            graphics.drawString(font, name, rect.left() + 3, rect.top() + 4,
+            StaffGlass.drawLabel(graphics, font, Component.literal(layout.pages().get(index).name()),
+                    rect.left() + 3, rect.top() + 1, rect.width() - 6, rect.height() - 2,
                     selected ? textColor() : mutedColor(), false);
         }
     }
@@ -1298,9 +1307,8 @@ public class ModeWheelScreen extends Screen {
         if (statusKey == null) return;
         int y = editing ? panelTop + panelHeight - 34 : panelTop + panelHeight - 15;
         Component status = Component.translatable(statusKey);
-        String text = font.plainSubstrByWidth(status.getString(), Math.max(1, panelWidth - 12));
-        graphics.drawString(font, text, panelLeft + PANEL_MARGIN, y,
-                mutedColor(), false);
+        StaffGlass.drawLabel(graphics, font, status, panelLeft + PANEL_MARGIN, y - 1,
+                panelWidth - PANEL_MARGIN * 2, 12, mutedColor(), false);
     }
 
     private void drawImportConfirmation(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -1310,11 +1318,8 @@ public class ModeWheelScreen extends Screen {
         int top = (uiHeight - modalHeight) / 2;
         graphics.fill(0, 0, uiWidth, uiHeight, 0xBB060C16);
         drawPanel(graphics, left, top, modalWidth, modalHeight);
-        graphics.drawString(font,
-                font.plainSubstrByWidth(
-                        Component.translatable("gui.useless_mod.mode_config.import_confirm").getString(),
-                        modalWidth - 16),
-                left + 8, top + 10, textColor(), false);
+        StaffGlass.drawLabel(graphics, font, Component.translatable("gui.useless_mod.mode_config.import_confirm"),
+                left + 8, top + 6, modalWidth - 16, 32, textColor(), false);
         drawManualButton(graphics, left + 10, top + 48, 110, 18,
                 Component.translatable("gui.useless_mod.mode_config.confirm"),
                 new Rect(left + 10, top + 48, 110, 18), mouseX, mouseY);
@@ -1326,8 +1331,8 @@ public class ModeWheelScreen extends Screen {
     private void drawManualButton(GuiGraphics graphics, int x, int y, int width, int height,
                                   Component message, Rect rect, int mouseX, int mouseY) {
         StaffGlass.button(graphics, x, y, width, height, true, rect.contains(mouseX, mouseY), false);
-        graphics.drawString(font, font.plainSubstrByWidth(message.getString(), width - 6),
-                x + 3, y + 5, textColor(), false);
+        StaffGlass.drawLabel(graphics, font, message, x + DarkButton.LABEL_INSET, y + 1,
+                width - DarkButton.LABEL_INSET * 2, height - 2, textColor(), true);
     }
 
     @Override
@@ -1691,7 +1696,7 @@ public class ModeWheelScreen extends Screen {
     /** 连锁等价组齿轮的命中区域：贴在模块按钮右端内侧。 */
     private Rect chainGroupGearRect(ModuleLayout module) {
         Rect rect = module.rect();
-        return new Rect(rect.right() - GEAR_SIZE, rect.top(), GEAR_SIZE, rect.height());
+        return new Rect(rect.right() - SETTINGS_WIDTH, rect.top(), SETTINGS_WIDTH, rect.height());
     }
 
     /**

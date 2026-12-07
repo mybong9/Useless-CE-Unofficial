@@ -6,24 +6,24 @@ import net.minecraft.network.chat.Component;
 
 /** Dark glass button matching the multiblock machine interfaces. */
 class DarkButton extends PressableAE2Button {
+    static final int LABEL_INSET = 5;
+
     DarkButton(int x, int y, int width, int height, Component text, OnPress onPress) {
         super(x, y, width, height, text, onPress);
     }
 
     @Override
     protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        boolean hovered = isHoveredOrFocused();
-        StaffGlass.button(graphics, getX(), getY(), getWidth(), getHeight(), active, StaffGlass.aeStyle() ? isVisuallyPressed() : hovered, false);
-        var font = Minecraft.getInstance().font;
-        var label = getMessage();
-        if (font.width(label) > getWidth() - 10) label = Component.literal(
-                font.plainSubstrByWidth(label.getString(), Math.max(1, getWidth() - 16)) + "…").withStyle(label.getStyle());
-        if (StaffGlass.aeStyle()) {
-            OriginalAeStaffStyle.buttonText(graphics, font, label, getX(), getY(), getWidth(), getHeight(), active, isVisuallyPressed());
-            return;
-        }
-        graphics.drawString(font, label, getX() + (getWidth() - font.width(label)) / 2,
-                getY() + (getHeight() - font.lineHeight + 1) / 2, active ? StaffGlass.textColor() : StaffGlass.mutedColor(), false);
+        boolean aeStyle = StaffGlass.aeStyle();
+        boolean pressed = isVisuallyPressed();
+        StaffGlass.button(graphics, getX(), getY(), getWidth(), getHeight(), active,
+                aeStyle ? pressed : isHoveredOrFocused(), false);
+        int textOffset = aeStyle ? OriginalAeStaffStyle.buttonTextOffset(active, pressed) : 0;
+        int color = aeStyle ? OriginalAeStaffStyle.buttonTextColor(active, pressed)
+                : active ? StaffGlass.textColor() : StaffGlass.mutedColor();
+        StaffGlass.drawLabel(graphics, Minecraft.getInstance().font, getMessage(),
+                getX() + LABEL_INSET, getY() + 1 + textOffset,
+                getWidth() - LABEL_INSET * 2, getHeight() - 2, color, true);
     }
     /** Uses the native GUI batch so buttons do not change the active shader. */
     static void rounded(GuiGraphics graphics, int x, int y, int w, int h, int radius, int color) {
