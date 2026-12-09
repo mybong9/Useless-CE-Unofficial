@@ -7,7 +7,6 @@ import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderSet;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -54,8 +53,8 @@ public final class GregTechEnvironment {
             return CraftingTaskContext.TaskAvailability.ready();
         if (!(level instanceof ServerLevel server) || !server.getServer().isSameThread()) return waiting("GTM: server environment required");
         try {
-            var power=checkPowerAndCoil(context,source);
-            if(!power.available())return power;
+            var power = checkPower(context, source);
+            if (!power.available()) return power;
             List<?> conditions = (List<?>) source.getClass().getField("conditions").get(source);
             if (conditions.isEmpty()) return CraftingTaskContext.TaskAvailability.ready();
             List<Object> parts = nativeParts(context);
@@ -78,29 +77,25 @@ public final class GregTechEnvironment {
         }
     }
 
-    private static CraftingTaskContext.TaskAvailability checkPowerAndCoil(CraftingTaskContext context,Object source)throws ReflectiveOperationException{
-        if(!(context instanceof MultiblockAlloyFurnaceCoreBlockEntity core))return waiting("GT recipes require multiblock energy hatches");
-        Object container=GregTechFurnacePower.container(core);
-        long voltage=GregTechFurnacePower.maxVoltage(container),required=0;
-        var ticks=(Map<?,?>)source.getClass().getField("tickInputs").get(source);
-        for(var entry:ticks.entrySet())if(entry.getKey().getClass().getField("name").get(entry.getKey()).equals("eu")){
-            for(Object content:(List<?>)entry.getValue()){
-                Object value=content.getClass().getField("content").get(content);
-                long v=value instanceof Number n?n.longValue():((Number)call(value,"voltage")).longValue();
-                required=Math.max(required,v);
+    private static CraftingTaskContext.TaskAvailability checkPower(CraftingTaskContext context, Recipe<?> source)
+            throws ReflectiveOperationException {
+        if (!(context instanceof MultiblockAlloyFurnaceCoreBlockEntity core)) {
+            return waiting("GT recipes require multiblock energy hatches");
+        }
+        long voltage = GregTechFurnacePower.maxVoltage(GregTechFurnacePower.container(core));
+        long required = 0;
+        var tickInputs = (Map<?, ?>) source.getClass().getField("tickInputs").get(source);
+        for (var entry : tickInputs.entrySet()) {
+            Object capability = entry.getKey();
+            if (!"eu".equals(capability.getClass().getField("name").get(capability))) continue;
+            for (Object content : (List<?>) entry.getValue()) {
+                Object value = content.getClass().getField("content").get(content);
+                long inputVoltage = value instanceof Number number
+                        ? number.longValue() : ((Number) call(value, "voltage")).longValue();
+                required = Math.max(required, inputVoltage);
             }
         }
-        if(required>voltage)return waiting("GT input voltage: "+voltage+" EU; required: "+required+" EU");
-        CompoundTag data=(CompoundTag)source.getClass().getField("data").get(source);
-        if(data.contains("ebf_temp")){
-            int coil=0;
-            for(var stack:core.getAvailableMoldMap().values())coil=Math.max(coil,GregTechFurnacePower.coilTemperature(stack));
-            long[] tiers;
-            try{tiers=(long[])Class.forName("com.gregtechceu.gtceu.api.GTValues").getField("V").get(null);}
-            catch(ClassNotFoundException old){tiers=(long[])Class.forName("com.gregtechceu.gtceu.GTValues").getField("V").get(null);}
-            int tier=0;while(tier<tiers.length-1&&voltage>tiers[tier])tier++;
-            if(coil==0 || (long)coil+100L*Math.max(0,tier-2)<data.getInt("ebf_temp"))return waiting("GT heating coil temperature: "+coil+" K; required: "+data.getInt("ebf_temp")+" K");
-        }
+        if (required > voltage) return waiting("GT input voltage: " + voltage + " EU; required: " + required + " EU");
         return CraftingTaskContext.TaskAvailability.ready();
     }
 

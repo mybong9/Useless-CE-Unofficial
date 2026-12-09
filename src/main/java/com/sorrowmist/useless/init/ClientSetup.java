@@ -22,6 +22,7 @@ import com.sorrowmist.useless.content.blocks.TemperatureRegulatorBlock;
 import com.sorrowmist.useless.content.items.EndlessBeafItem;
 import com.sorrowmist.useless.content.menus.AdvancedAlloyFurnaceMenu;
 import com.sorrowmist.useless.client.gui.PatternConverterScreen;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.OmniversalPatternDetails;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.OmniversalPatternEncoding;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
 import com.sorrowmist.uselesscore.api.component.OmniversalPatternData;
@@ -223,6 +224,9 @@ public class ClientSetup {
                 // mold must be shown by its tag instead of that arbitrary representative.
                 if (tagMoldSlots.contains(moldSlot)) continue;
                 var mold = data.displayMolds().get(moldSlot);
+                if (moldSlot == 1 && "gtceu".equals(data.sourceId())) {
+                    mold = resolveGtCoilDisplay(event.getItemStack(), data, mold);
+                }
                 event.getToolTip().add(Component.translatable(
                         "tooltip.useless_mod.omniversal_pattern.mold",
                         mold.getDisplayName()).withStyle(ChatFormatting.GOLD));
@@ -236,6 +240,21 @@ public class ClientSetup {
             event.getToolTip().add(Component.translatable(
                     "tooltip.useless_mod.omniversal_pattern.mold", mold).withStyle(ChatFormatting.GOLD));
         }
+    }
+
+    private static AEItemKey resolveGtCoilDisplay(ItemStack pattern, OmniversalPatternData data, AEItemKey savedMold) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || AlloyFurnaceRecipeCatalog.resolve(level, data.sourceId(), data.identity()).isPresent()) {
+            return savedMold;
+        }
+        var details = OmniversalPatternDetails.decode(AEItemKey.of(pattern), level);
+        if (details == null || details.recipe().molds().size() < 2) return savedMold;
+        // The GT adapter puts the heating coil immediately after the machine mold.
+        var coilMold = details.recipe().molds().get(1);
+        if (coilMold.test(savedMold.toStack(1))) return savedMold;
+        ItemStack[] choices = coilMold.getItems();
+        AEItemKey replacement = choices.length == 0 ? null : AEItemKey.of(choices[0]);
+        return replacement == null ? savedMold : replacement;
     }
 
     private static void appendMoldTagTooltips(

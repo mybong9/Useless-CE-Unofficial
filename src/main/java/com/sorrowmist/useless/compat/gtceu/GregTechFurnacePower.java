@@ -3,8 +3,14 @@ package com.sorrowmist.useless.compat.gtceu;
 import com.sorrowmist.useless.content.blockentities.multiblock.MultiblockAlloyFurnaceCoreBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.block.Block;
+
 import java.lang.reflect.Field;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Supplier;
 
 /** Reads the native hatch containers, including GTMThings subclasses. */
 public final class GregTechFurnacePower {
@@ -76,21 +82,22 @@ public final class GregTechFurnacePower {
         Object holder=Class.forName("com.gregtechceu.gtceu.config.ConfigHolder").getField("INSTANCE").get(null);
         return com.sorrowmist.useless.content.recipe.adapters.gtceu.GregTechEnergyCompat.fePerEU(field(field(holder,"compat"),"energy"));
     }
-    public static Map<?,?> coils()throws ReflectiveOperationException{
-        return (Map<?,?>)Class.forName("com.gregtechceu.gtceu.api.GTCEuAPI").getField("HEATING_COILS").get(null);
-    }
-    public static Ingredient coilMold()throws ReflectiveOperationException{
-        List<ItemStack> choices=new ArrayList<>();
-        for(Object supplier:coils().values()){
-            Object block=((java.util.function.Supplier<?>)supplier).get();
-            if(block instanceof net.minecraft.world.level.block.Block b)choices.add(new ItemStack(b));
+
+    public static Ingredient coilMold(int requiredTemperature, boolean gtlPlasmaForge) throws ReflectiveOperationException {
+        Class<?> api = Class.forName("com.gregtechceu.gtceu.api.GTCEuAPI");
+        var coils = (Map<?, ?>) api.getField("HEATING_COILS").get(null);
+        var coilTemperature = Class.forName("com.gregtechceu.gtceu.api.block.ICoilType")
+                .getMethod("getCoilTemperature");
+        Map<Integer, List<ItemStack>> choices = new TreeMap<>();
+        for (var entry : coils.entrySet()) {
+            int temperature = ((Number) coilTemperature.invoke(entry.getKey())).intValue();
+            // GTL's plasma forge rates its 273 K marker coil at 32,000 K.
+            if (gtlPlasmaForge && temperature == 273) temperature = 32_000;
+            if (temperature < requiredTemperature) continue;
+            if (((Supplier<?>) entry.getValue()).get() instanceof Block coil) {
+                choices.computeIfAbsent(temperature, ignored -> new ArrayList<>()).add(new ItemStack(coil));
+            }
         }
-        return Ingredient.of(choices.stream());
-    }
-    public static int coilTemperature(ItemStack stack)throws ReflectiveOperationException{
-        if(!(stack.getItem() instanceof net.minecraft.world.item.BlockItem item))return 0;
-        for(var entry:coils().entrySet())if(((java.util.function.Supplier<?>)entry.getValue()).get()==item.getBlock())
-            return ((Number)GregTechParts.call(entry.getKey(),"getCoilTemperature")).intValue();
-        return 0;
+        return Ingredient.of(choices.values().stream().flatMap(List::stream));
     }
 }

@@ -1,26 +1,33 @@
 package com.sorrowmist.useless.content.recipe.adapters.gtceu;
 
 import com.sorrowmist.useless.UselessMod;
+import com.sorrowmist.useless.compat.gtceu.GregTechFurnacePower;
 import com.sorrowmist.useless.content.recipe.*;
 import com.sorrowmist.uselesscore.api.enums.AlloyFurnaceMode;
 import com.sorrowmist.uselesscore.api.fluid.DataComponentFluidIngredient;
 import com.sorrowmist.uselesscore.api.fluid.FluidIngredient;
 import com.sorrowmist.uselesscore.api.recipe.CoreRecipeHolder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.fluids.FluidStack;
+import net.minecraftforge.fml.ModList;
 
 import java.lang.reflect.Field;
 import java.util.*;
 
 /** Optional GTM bridge. All GT-specific linkage stays behind reflective, checked boundaries. */
 public final class GregTechRecipeAdapter implements IRecipeAdapter<GregTechSyntheticRecipe> {
+    private static final ResourceLocation GTL_PLASMA_FORGE =
+            new ResourceLocation("gtceu", "dimensionally_transcendent_plasma_forge");
     private record Cached(long generation, List<CoreRecipeHolder<GregTechSyntheticRecipe>> recipes) {}
     private record Machine(ItemStack stack, int tier) {}
     private record Part(String capability, Object value, int chance, int maximum, long ticks) {}
+    private record CoilRequirement(int temperature, boolean gtlPlasmaForge) {}
     private final Map<Object, Cached> cache = new WeakHashMap<>();
 
     @Override public String sourceId() { return "gtceu"; }
@@ -37,13 +44,14 @@ public final class GregTechRecipeAdapter implements IRecipeAdapter<GregTechSynth
         Map<String, Integer> reasons = new TreeMap<>();
         try {
             Map<Object, List<Machine>> machines = machineMolds();
+            Map<CoilRequirement, Ingredient> coilMolds = new HashMap<>();
             int fePerEU = fePerEU();
             long[] voltages = (long[]) gtValuesClass().getField("V").get(null);
             for (Recipe<?> source : level.getRecipeManager().getRecipes()) {
 
                 if (!com.sorrowmist.useless.compat.gtceu.GregTechParts.isA(source, "com.gregtechceu.gtceu.api.recipe.GTRecipe")) continue;
                 try {
-                    AdvancedAlloyFurnaceRecipe converted = convertSource(source, machines, voltages, fePerEU);
+                    AdvancedAlloyFurnaceRecipe converted = convertSource(source, machines, coilMolds, voltages, fePerEU);
                     if (converted == null) { skipped++; reasons.merge("unrepresented contents", 1, Integer::sum); continue; }
                     result.add(new CoreRecipeHolder<>(converted.id(), new GregTechSyntheticRecipe(converted)));
                 } catch (ReflectiveOperationException | RuntimeException exception) {
@@ -64,7 +72,8 @@ public final class GregTechRecipeAdapter implements IRecipeAdapter<GregTechSynth
     }
 
     private static AdvancedAlloyFurnaceRecipe convertSource(Recipe<?> source,
-            Map<Object, List<Machine>> machines, long[] voltages, int fePerEU) throws ReflectiveOperationException {
+            Map<Object, List<Machine>> machines, Map<CoilRequirement, Ingredient> coilMolds, long[] voltages, int fePerEU)
+            throws ReflectiveOperationException {
         // Keep conditions for execution rather than discarding gated assembly-line recipes.
         for (Object condition : (Collection<?>) field(source, "conditions"))
             if (!com.sorrowmist.useless.compat.gtceu.GregTechEnvironment.supports(condition))
@@ -72,9 +81,8 @@ public final class GregTechRecipeAdapter implements IRecipeAdapter<GregTechSynth
         if (!((Collection<?>) field(source, "ingredientActions")).isEmpty())
             throw new UnsupportedOperationException("ingredient actions");
         CompoundTag metadata = (CompoundTag) field(source, "data");
-        // ebf_temp is checked against live hatches/coils; euTier is derived from the EU input.
-        Set<String> inertKeys = Set.of("solder_multiplier", "disable_distillery", "hide_duration", "ebf_temp", "euTier");
-        for (String key : metadata.getAllKeys()) if (!inertKeys.contains(key))
+        Set<String> supportedMetadata = Set.of("solder_multiplier", "disable_distillery", "hide_duration", "ebf_temp", "euTier");
+        for (String key : metadata.getAllKeys()) if (!supportedMetadata.contains(key))
             throw new UnsupportedOperationException("metadata: " + key);
         if (optionalField(source, "outputModifier") != null)
             throw new UnsupportedOperationException("dynamic output modifier");
@@ -122,7 +130,19 @@ public final class GregTechRecipeAdapter implements IRecipeAdapter<GregTechSynth
         if (machineChoices.length == 0) throw new UnsupportedOperationException("no voltage-compatible mold: " + source.getType());
         List<Ingredient> molds = new ArrayList<>();
         molds.add(Ingredient.of(machineChoices));
-        if(metadata.contains("ebf_temp")){var coil=com.sorrowmist.useless.compat.gtceu.GregTechFurnacePower.coilMold();if(coil.isEmpty())throw new UnsupportedOperationException("no registered heating coils");molds.add(coil);}
+        if (metadata.contains("ebf_temp")) {
+            int requiredTemperature = metadata.getInt("ebf_temp");
+            boolean gtlPlasmaForge = ModList.get().isLoaded("gtlcore")
+                    && GTL_PLASMA_FORGE.equals(BuiltInRegistries.RECIPE_TYPE.getKey(source.getType()));
+            CoilRequirement requirement = new CoilRequirement(requiredTemperature, gtlPlasmaForge);
+            Ingredient coil = coilMolds.get(requirement);
+            if (coil == null) {
+                coil = GregTechFurnacePower.coilMold(requiredTemperature, gtlPlasmaForge);
+                coilMolds.put(requirement, coil);
+            }
+            if (coil.isEmpty()) throw new UnsupportedOperationException("no heating coil reaches the recipe temperature");
+            molds.add(coil);
+        }
         GregTechBatchPlan batch = GregTechBatchPlan.create(outputs.stream()
                 .map(part -> new GregTechBatchPlan.Chance(part.chance, part.maximum, part.ticks)).toList());
         List<CountedIngredient> items = new ArrayList<>();
