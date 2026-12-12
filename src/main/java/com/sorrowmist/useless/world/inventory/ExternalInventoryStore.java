@@ -1,5 +1,7 @@
 package com.sorrowmist.useless.world.inventory;
 
+import com.sorrowmist.useless.UselessMod;
+import com.sorrowmist.uselesscore.api.component.CoreComponentRead;
 import com.sorrowmist.uselesscore.api.component.ExternalInventoryKind;
 import com.sorrowmist.uselesscore.api.component.ExternalInventoryReference;
 import com.sorrowmist.uselesscore.api.component.UselessComponents;
@@ -8,35 +10,77 @@ import com.sorrowmist.uselesscore.api.component.CoreItemComponents;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.items.ItemStackHandler;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Collections;
+import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 public final class ExternalInventoryStore {
+    private static final Set<BlockEntity> REPORTED_INVALID_REFERENCES =
+            Collections.newSetFromMap(new WeakHashMap<>());
+
     private ExternalInventoryStore() {
     }
 
     /** Also accepts old staff silk-touch drops, whose reference lives inside block entity NBT. */
     @Nullable
     public static ExternalInventoryReference getPlacedReference(ItemStack stack, ExternalInventoryKind kind) {
-        ExternalInventoryReference reference = CoreItemComponents.get(
-                stack, UselessComponents.EXTERNAL_INVENTORY_REFERENCE.get());
-        if (reference != null && reference.kind() == kind) return reference;
+        return readPlacedReference(stack, kind).value();
+    }
 
-        CompoundTag blockEntityTag = stack.getTagElement("BlockEntityTag");
-        if (blockEntityTag == null) return null;
-        Tag encoded = blockEntityTag.getCompound("ForgeData")
-                .getCompound("UselessCoreComponents")
-                .get(UselessComponents.EXTERNAL_INVENTORY_REFERENCE.get().id().toString());
-        if (encoded == null) return null;
-        reference = ExternalInventoryReference.CODEC.parse(NbtOps.INSTANCE, encoded).result().orElse(null);
-        return reference != null && reference.kind() == kind ? reference : null;
+    public static CoreComponentRead<ExternalInventoryReference> readPlacedReference(
+            ItemStack stack, ExternalInventoryKind kind) {
+        var type = UselessComponents.EXTERNAL_INVENTORY_REFERENCE.get();
+        var read = CoreItemComponents.read(stack, type);
+        if (read.isMissing()) {
+            CompoundTag blockEntityTag = stack.getTagElement("BlockEntityTag");
+            if (blockEntityTag != null) {
+                read = CoreEntityComponents.read(blockEntityTag.getCompound("ForgeData"), type);
+            }
+        }
+        return ensureKind(read, kind);
+    }
+
+    public static boolean canPlaceReferencedInventory(BlockPlaceContext context, ExternalInventoryKind kind) {
+        if (context.getLevel().isClientSide()) return true;
+        var read = readPlacedReference(context.getItemInHand(), kind);
+        if (!read.isInvalid()) return true;
+        UselessMod.LOGGER.warn("Refused to place a block with unreadable inventory at {}: {}",
+                context.getClickedPos(), read.error());
+        if (context.getPlayer() != null) {
+            context.getPlayer().displayClientMessage(Component.translatable(
+                    "message.useless_mod.external_inventory_unreadable"), true);
+        }
+        return false;
+    }
+
+    private static CoreComponentRead<ExternalInventoryReference> ensureKind(
+            CoreComponentRead<ExternalInventoryReference> read, ExternalInventoryKind kind) {
+        if (read.isPresent() && read.value().kind() != kind) {
+            return CoreComponentRead.invalid("Expected inventory kind " + kind
+                    + ", found " + read.value().kind());
+        }
+        return read;
+    }
+
+    /** A reference that cannot be read is not an empty inventory: leave its original NBT untouched. */
+    public static boolean canBindReference(BlockEntity entity, ExternalInventoryKind kind) {
+        var read = ensureKind(CoreEntityComponents.read(entity,
+                UselessComponents.EXTERNAL_INVENTORY_REFERENCE.get()), kind);
+        if (!read.isInvalid()) return true;
+        if (REPORTED_INVALID_REFERENCES.add(entity)) {
+            UselessMod.LOGGER.warn("Keeping unreadable external inventory reference for {} at {}: {}",
+                    entity.getType(), entity.getBlockPos(), read.error());
+        }
+        return false;
     }
 
     public static ExternalInventoryReference bindAt(
@@ -114,7 +158,7 @@ public final class ExternalInventoryStore {
     }
 
     public static @Nullable ExternalInventoryReference getReference(BlockEntity entity) {
-        return CoreEntityComponents.get(entity, UselessComponents.EXTERNAL_INVENTORY_REFERENCE.get());
+        return CoreEntityComponents.read(entity, UselessComponents.EXTERNAL_INVENTORY_REFERENCE.get()).value();
     }
 
     public static void setReference(BlockEntity entity, ExternalInventoryReference reference) {

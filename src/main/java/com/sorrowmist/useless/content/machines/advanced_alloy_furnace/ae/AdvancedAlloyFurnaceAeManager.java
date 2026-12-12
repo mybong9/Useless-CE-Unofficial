@@ -462,6 +462,14 @@ public final class AdvancedAlloyFurnaceAeManager {
      * 将活跃任务与待启动批次序列化到 NBT。
      */
     public void saveTasks(CompoundTag tag, HolderLookup.Provider registries) {
+        if (this.deferredTasksTag != null) {
+            // The catalogue may not be ready when a chunk is resaved or the furnace picked up.
+            // Keep every undecoded task, plus recovery items that arrived during the wait.
+            tag.merge(this.deferredTasksTag);
+            appendReturnQueue(tag, "UnreturnedInputs", this.unreturnedInputs);
+            appendReturnQueue(tag, "UnreturnedOutputs", this.unreturnedOutputs);
+            return;
+        }
         ListTag tasksTag = new ListTag();
         for (CraftingTask task : this.activeTasks.values()) {
             tasksTag.add(task.save(registries));
@@ -479,17 +487,10 @@ public final class AdvancedAlloyFurnaceAeManager {
         }
         tag.put("PendingBatches", pendingTag);
 
-        ListTag unreturnedTag = new ListTag();
-        for (GenericStack gs : this.unreturnedInputs) {
-            unreturnedTag.add(GenericStack.writeTag(gs));
-        }
-        tag.put("UnreturnedInputs", unreturnedTag);
-
-        ListTag unreturnedOutputsTag = new ListTag();
-        for (GenericStack gs : this.unreturnedOutputs) {
-            unreturnedOutputsTag.add(GenericStack.writeTag(gs));
-        }
-        tag.put("UnreturnedOutputs", unreturnedOutputsTag);
+        tag.put("UnreturnedInputs", new ListTag());
+        tag.put("UnreturnedOutputs", new ListTag());
+        appendReturnQueue(tag, "UnreturnedInputs", this.unreturnedInputs);
+        appendReturnQueue(tag, "UnreturnedOutputs", this.unreturnedOutputs);
 
         ListTag craftingOutputsTag = new ListTag();
         for (PendingCraftingOutput pending : this.queuedCraftingOutputs) {
@@ -502,6 +503,13 @@ public final class AdvancedAlloyFurnaceAeManager {
         }
         tag.put("QueuedCraftingOutputs", craftingOutputsTag);
         tag.putInt("NextTaskId", this.nextTaskId);
+    }
+
+    private static void appendReturnQueue(CompoundTag tag, String name, List<GenericStack> additions) {
+        if (additions.isEmpty()) return;
+        ListTag entries = tag.getList(name, Tag.TAG_COMPOUND);
+        for (GenericStack stack : additions) entries.add(GenericStack.writeTag(stack));
+        tag.put(name, entries);
     }
 
     public boolean hasPersistedData() {
@@ -724,6 +732,7 @@ public final class AdvancedAlloyFurnaceAeManager {
     }
 
     public boolean pushPattern(IPatternDetails patternDetails, KeyCounter[] inputHolder) {
+        if (this.deferredTasksTag != null) return false;
         SmartDoublingPatterns.Resolved execution = SmartDoublingPatterns.resolve(patternDetails);
         IPatternDetails original = execution.pattern();
 
@@ -763,6 +772,7 @@ public final class AdvancedAlloyFurnaceAeManager {
     }
 
     public boolean isBusy() {
+        if (this.deferredTasksTag != null) return true;
         // 只有到「硬上限」才报忙：在此之前单批规模由 AIMD 控制器收敛，容量不会归零。
         // 报忙会让 AE2 直接跳过本供应器（又一个二元门），把控制器的意义抵消掉。
         return this.activeTasks.size() >= this.owner.getMaxAETaskCount()
@@ -928,6 +938,7 @@ public final class AdvancedAlloyFurnaceAeManager {
      * 当成一条独立的 TARGETED route 上报给三位一体，报多了等于超卖自己的并发。</p>
      */
     public int getRemainingAETaskCount(boolean craftingPattern) {
+        if (this.deferredTasksTag != null) return 0;
         int maximum = Math.max(0, this.owner.getMaxAETaskCount());
         if (craftingPattern) {
             // 以「硬上限」而非软阈值计算槽位：回网积压不应使可用槽位直接归零
@@ -1158,6 +1169,7 @@ public final class AdvancedAlloyFurnaceAeManager {
                                        BigInteger count,
                                        KeyCounter[] unitPrototype,
                                        @Nullable AlloyFurnaceBigIntegerCpuBinding cpuBinding) {
+        if (this.deferredTasksTag != null) return false;
         Level level = this.owner.getLevel();
         if (level == null || level.isClientSide || !this.owner.isTaskExecutionEnabled()) {
             return false;

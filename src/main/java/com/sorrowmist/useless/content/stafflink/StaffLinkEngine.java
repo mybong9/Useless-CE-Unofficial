@@ -611,7 +611,7 @@ public final class StaffLinkEngine {
             moved = from instanceof LongPressureHandler pressureSource && to instanceof LongPressureHandler pressureTarget
                     ? moveDirectPressure(pressureSource, pressureTarget, route.amount()) : 0;
         } else {
-            moved = StaffLinkTargets.transfer(from, sourceLevel, source, targetLevel, target, route.amount());
+            moved = StaffLinkTargets.transfer(network.id(), from, sourceLevel, source, targetLevel, target, route.amount());
         }
         scheduleNextRun(network.id(), schedule, route.anchor(), now, route.interval(), moved > 0);
     }
@@ -678,7 +678,7 @@ public final class StaffLinkEngine {
                     continue;
                 }
             }
-            long transferred = StaffLinkTargets.transfer(from, releaseLevel, release, targetLevel, target, limit);
+            long transferred = StaffLinkTargets.transfer(networkId, from, releaseLevel, release, targetLevel, target, limit);
             if (limitReceiver && transferred > 0) received.merge(target.anchor(), transferred, Long::sum);
             moved += transferred;
         }

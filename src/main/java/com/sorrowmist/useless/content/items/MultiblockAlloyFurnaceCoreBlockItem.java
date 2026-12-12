@@ -1,6 +1,11 @@
 package com.sorrowmist.useless.content.items;
 
 import net.minecraft.world.level.Level;
+import com.sorrowmist.useless.UselessMod;
+import com.sorrowmist.uselesscore.api.component.CoreItemComponents;
+import com.sorrowmist.uselesscore.api.component.UselessComponents;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.context.BlockPlaceContext;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -51,6 +56,24 @@ public final class MultiblockAlloyFurnaceCoreBlockItem extends BlockItem {
 
     public MultiblockAlloyFurnaceCoreBlockItem(Block block, Item.Properties properties) {
         super(block, properties);
+    }
+
+    @Override
+    public InteractionResult place(BlockPlaceContext context) {
+        if (!context.getLevel().isClientSide) {
+            var recovery = CoreItemComponents.read(
+                    context.getItemInHand(), UselessComponents.MULTIBLOCK_RECOVERY_DATA.get());
+            if (recovery.isInvalid()) {
+                UselessMod.LOGGER.warn("Refused to place recoverable furnace core at {}: {}",
+                        context.getClickedPos(), recovery.error());
+                if (context.getPlayer() != null) {
+                    context.getPlayer().displayClientMessage(Component.translatable(
+                            "message.useless_mod.multiblock_recovery_unreadable"), true);
+                }
+                return InteractionResult.FAIL;
+            }
+        }
+        return super.place(context);
     }
 
     @Override

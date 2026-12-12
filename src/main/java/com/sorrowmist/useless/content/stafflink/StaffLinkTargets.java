@@ -1,6 +1,10 @@
 package com.sorrowmist.useless.content.stafflink;
 
 import com.sorrowmist.useless.UselessMod;
+import com.sorrowmist.useless.world.stafflink.StaffLinkSavedData;
+import com.sorrowmist.uselesscore.api.fluid.CoreFluidStacks;
+import net.minecraft.nbt.CompoundTag;
+import java.util.UUID;
 import com.sorrowmist.uselesscore.api.logistics.LongEnergyHandler;
 import com.sorrowmist.uselesscore.api.logistics.LongFluidHandler;
 import com.sorrowmist.uselesscore.api.logistics.LongItemHandler;
@@ -367,6 +371,11 @@ public final class StaffLinkTargets {
      */
     public static long transfer(@Nullable Object from, ServerLevel sourceLevel, StaffLinkRoute source,
                                 ServerLevel targetLevel, StaffLinkRoute target, long limit) {
+        return transfer(null, from, sourceLevel, source, targetLevel, target, limit);
+    }
+
+    static long transfer(@Nullable UUID networkId, @Nullable Object from, ServerLevel sourceLevel,
+                         StaffLinkRoute source, ServerLevel targetLevel, StaffLinkRoute target, long limit) {
         // 配对按 family 而不是 medium：ITEM 与 AE_ITEM 都是「物品」，箱子接 AE 网络才配得起来。
         if (from == null || limit <= 0L || source.medium().family() != target.medium().family()) {
             return 0L;
@@ -381,18 +390,26 @@ public final class StaffLinkTargets {
         if (to == null) {
             return 0L;
         }
+        Delivery delivery = switch (source.medium().family()) {
+            case FLUID, ENERGY, SOURCE, CHEMICAL -> new Delivery(StaffLinkSavedData.get(sourceLevel.getServer()),
+                    networkId, sourceLevel, source, targetLevel, target);
+            default -> null;
+        };
+        if (delivery != null && delivery.pending()) {
+            return delivery.retry(from, to, limit, sourceFilter, targetFilter);
+        }
         boolean skipTargetProbe = false;
         return switch (source.medium()) {
             case ITEM, AE_ITEM -> moveItems(sourceLevel, source.anchor().pos(),
                     (LongItemHandler) from, (LongItemHandler) to, limit, sourceFilter, targetFilter,
                     skipTargetProbe);
             case FLUID, AE_FLUID -> moveFluid((LongFluidHandler) from, (LongFluidHandler) to, limit,
-                    sourceFilter, targetFilter, skipTargetProbe);
-            case ENERGY, AE_ENERGY -> moveEnergy((LongEnergyHandler) from, (LongEnergyHandler) to, limit);
+                    sourceFilter, targetFilter, delivery);
+            case ENERGY, AE_ENERGY -> moveEnergy((LongEnergyHandler) from, (LongEnergyHandler) to, limit, delivery);
             case CHEMICAL, AE_CHEMICAL -> moveChemical((ChemicalHandlerView) from,
-                    (ChemicalHandlerView) to, limit, sourceFilter, targetFilter);
+                    (ChemicalHandlerView) to, limit, sourceFilter, targetFilter, delivery);
             // 魔源那边的接口是 int，超出的部分只能夹掉——魔源本身也到不了那么大的量。
-            case SOURCE, AE_SOURCE -> moveSource((SourceHandlerView) from, (SourceHandlerView) to, limit);
+            case SOURCE, AE_SOURCE -> moveSource((SourceHandlerView) from, (SourceHandlerView) to, limit, delivery);
             // 应力<b>不走逐对搬运</b>：转速与应力容量是整张网络的连续状态量，不是「一轮搬多少」，
             // 必须拿到同线路上全部输入与输出才能分配。它由 StaffLinkEngine#runNetwork 里的
             // 专用分支整条处理，永远走不到这里。
@@ -405,6 +422,91 @@ public final class StaffLinkTargets {
             // 它由 StaffLinkEngine#runNetwork 里的专用分支整条处理，永远走不到这里。
             case PRESSURE, AE_PRESSURE -> 0L;
         };
+    }
+
+    /**
+     * One outstanding remainder per directed connection. Use the existing world ledger,
+     * never an inventory tied to a player or a static map. Retry before extracting again.
+     */
+    private record Delivery(StaffLinkSavedData data, UUID networkId, ServerLevel level,
+                            StaffLinkRoute source, ServerLevel targetLevel, StaffLinkRoute target) {
+        private static String endpoint(StaffLinkRoute route) {
+            return route.anchor().dimension().location() + "/" + route.anchor().pos().asLong()
+                    + "/" + route.side() + "/" + route.medium().name();
+        }
+
+        private String key() {
+            return "delivery/" + networkId + "/" + source.route() + "/" + endpoint(source) + ">" + endpoint(target);
+        }
+
+        private boolean pending() {
+            return data.hasPendingReturns() && !data.pendingKeyReturn(key()).isEmpty();
+        }
+
+        private void defer(long amount, @Nullable FluidStack fluid, @Nullable ChemicalStackView chemical) {
+            if (amount <= 0L) return;
+            CompoundTag tag = new CompoundTag();
+            tag.putLong("Amount", amount);
+            tag.putString("TargetBlock", net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(
+                    targetLevel.getBlockState(target.anchor().pos()).getBlock()).toString());
+            if (fluid != null) {
+                tag.put("Fluid", CoreFluidStacks.save(CoreFluidStacks.copyWithAmount(fluid, 1), level.registryAccess()));
+            }
+            if (chemical != null) {
+                // Use the optional integration's own storage codec, including the chemical category.
+                var buffer = ChemicalCompatProviders.get().createStorage(Long.MAX_VALUE, () -> {});
+                buffer.setStackInSlot(0, chemical.copyWithAmount(1L));
+                buffer.save(tag, "Chemical", level.registryAccess());
+            }
+            data.setPendingKeyReturn(key(), tag);
+        }
+
+        private long retry(Object from, Object to, long limit,
+                           List<LinkFilterSlot> sourceFilter, List<LinkFilterSlot> targetFilter) {
+            String key = key();
+            CompoundTag tag = data.pendingKeyReturn(key);
+            if (!tag.getString("TargetBlock").equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(
+                    targetLevel.getBlockState(target.anchor().pos()).getBlock()).toString())) return 0L;
+            long left = tag.getLong("Amount");
+            long offered = Math.min(limit, left);
+            if (offered <= 0L) return 0L;
+            long accepted;
+            switch (source.medium().family()) {
+                case ENERGY -> accepted = ((LongEnergyHandler) to).receive(offered, false);
+                case SOURCE -> accepted = ((SourceHandlerView) to).receive(clampToInt(offered), false);
+                case FLUID -> {
+                    var type = CoreFluidStacks.parseOptional(level.registryAccess(), tag.getCompound("Fluid"));
+                    if (type.isEmpty()) return 0L;
+                    Gate gate = evaluateFluidGate(sourceFilter, targetFilter, (LongFluidHandler) from,
+                            (LongFluidHandler) to, type, left);
+                    // The source was already debited; only receiving stock still increases.
+                    if (!gate.allowed || gate.roomLimit <= 0L) return 0L;
+                    offered = Math.min(offered, gate.roomLimit);
+                    accepted = ((LongFluidHandler) to).fill(type, offered, false);
+                }
+                case CHEMICAL -> {
+                    var buffer = ChemicalCompatProviders.get().createStorage(Long.MAX_VALUE, () -> {});
+                    if (!buffer.isAvailable()) return 0L;
+                    buffer.load(tag, "Chemical", level.registryAccess());
+                    var chemical = buffer.getStackInSlot(0).copyWithAmount(offered);
+                    if (chemical.isEmpty() || !matchesChemical(sourceFilter, chemical)
+                            || !matchesChemical(targetFilter, chemical)) return 0L;
+                    var remainder = ((ChemicalHandlerView) to).insertChemical(chemical, false);
+                    accepted = offered - (remainder == null ? 0L : remainder.amount());
+                }
+                default -> { return 0L; }
+            }
+            accepted = Math.max(0L, Math.min(accepted, offered));
+            if (accepted > 0L) {
+                CompoundTag updated = new CompoundTag();
+                if (accepted < left) {
+                    updated = tag.copy();
+                    updated.putLong("Amount", left - accepted);
+                }
+                data.setPendingKeyReturn(key, updated);
+            }
+            return accepted;
+        }
     }
 
     private static long moveItems(ServerLevel sourceLevel, BlockPos sourcePos,
@@ -670,8 +772,8 @@ public final class StaffLinkTargets {
     private static long settleItemLeftover(ServerLevel sourceLevel, BlockPos sourcePos,
                                            LongItemHandler from, ItemStack template,
                                            long extracted, long accepted) {
-        long leftover = extracted - accepted;
-        long actuallyMoved = extracted;
+        long actuallyMoved = Math.max(0L, Math.min(extracted, accepted));
+        long leftover = extracted - actuallyMoved;
         if (leftover > 0L) {
             // 固化模板：template 可能正被源容器持有，抽取已经改动了它。
             ItemStack stable = template.copy();
@@ -683,10 +785,9 @@ public final class StaffLinkTargets {
                         "无线物流：{} 个 {} 未能写入目标端、也退不回源端，已掉落在源容器脚边",
                         unreturned, stable.getItem());
                 dropItems(sourceLevel, sourcePos, stable, unreturned);
-                actuallyMoved -= unreturned;
             }
         }
-        return Math.max(0L, actuallyMoved);
+        return actuallyMoved;
     }
 
     /**
@@ -916,9 +1017,9 @@ public final class StaffLinkTargets {
      */
     private static long moveFluid(LongFluidHandler from, LongFluidHandler to, long limit,
                                   List<LinkFilterSlot> sourceFilter, List<LinkFilterSlot> targetFilter,
-                                  boolean skipTargetProbe) {
+                                  Delivery delivery) {
         if (hasPatternMarker(sourceFilter) || hasPatternMarker(targetFilter)) {
-            return sweepFluids(from, to, limit, sourceFilter, targetFilter, skipTargetProbe);
+            return sweepFluids(from, to, limit, sourceFilter, targetFilter, delivery);
         }
 
         // 有过滤器时按类型直接抽，理由同 moveItems：AE 端点的 getTanks() 是网络里的流体
@@ -931,8 +1032,8 @@ public final class StaffLinkTargets {
                     continue;
                 }
                 long moved = moveOneFluidByType(from, to, limit, type,
-                        gate.movableLimit, gate.roomLimit, skipTargetProbe);
-                if (moved > 0L) {
+                        gate.movableLimit, gate.roomLimit, delivery);
+                if (moved > 0L || delivery.pending()) {
                     // 一次只搬一种：搬动了就收工。
                     return moved;
                 }
@@ -940,7 +1041,7 @@ public final class StaffLinkTargets {
             return 0L;
         }
 
-        return sweepFluids(from, to, limit, sourceFilter, targetFilter, skipTargetProbe);
+        return sweepFluids(from, to, limit, sourceFilter, targetFilter, delivery);
     }
 
     /**
@@ -951,7 +1052,7 @@ public final class StaffLinkTargets {
      */
     private static long sweepFluids(LongFluidHandler from, LongFluidHandler to, long limit,
                                     List<LinkFilterSlot> sourceFilter, List<LinkFilterSlot> targetFilter,
-                                    boolean skipTargetProbe) {
+                                    Delivery delivery) {
         int tanks = from.getTanks();
         for (int tank = 0; tank < tanks; tank++) {
             FluidStack type = from.getFluidInTank(tank);
@@ -964,8 +1065,8 @@ public final class StaffLinkTargets {
                 continue;
             }
             long moved = moveOneFluid(from, to, tank, limit, type,
-                    gate.movableLimit, gate.roomLimit, skipTargetProbe);
-            if (moved > 0L) {
+                    gate.movableLimit, gate.roomLimit, delivery);
+            if (moved > 0L || delivery.pending()) {
                 return moved;
             }
         }
@@ -1079,25 +1180,21 @@ public final class StaffLinkTargets {
      * @param drained 从源里实际抽出的量
      * @param filled  目标实际收下的量
      */
-    private static long settleFluidLeftover(LongFluidHandler from, LongFluidHandler to,
+    private static long settleFluidLeftover(LongFluidHandler from, Delivery delivery,
                                             FluidStack type, long drained, long filled) {
-        if (filled < drained) {
-            long leftover = drained - filled;
-            long returned = from.fill(type, leftover, false);
-            if (returned < leftover) {
-                UselessMod.LOGGER.warn(
-                        "无线物流：流体回填失败，{} mB {} 无法回收（源 {}，目标 {}）",
-                        leftover - returned, type.getFluid(),
-                        from.getClass().getSimpleName(), to.getClass().getSimpleName());
-            }
+        long accepted = Math.max(0L, Math.min(filled, drained));
+        long leftover = drained - accepted;
+        if (leftover > 0L) {
+            long returned = Math.max(0L, from.fill(type, leftover, false));
+            delivery.defer(leftover - returned, type, null);
         }
-        return Math.max(0L, filled);
+        return accepted;
     }
 
     /** 从指定储罐搬走最多 {@code limit} 的 {@code type}；返回实际搬走的量（0 = 没搬动）。 */
     private static long moveOneFluid(LongFluidHandler from, LongFluidHandler to, int tank,
                                      long limit, FluidStack type,
-                                     long movableLimit, long roomLimit, boolean skipTargetProbe) {
+                                     long movableLimit, long roomLimit, Delivery delivery) {
         long available = from.amountIn(tank);
         if (available <= 0L) {
             return 0L;
@@ -1105,13 +1202,6 @@ public final class StaffLinkTargets {
         long request = fluidRequest(Math.min(limit, available), movableLimit, roomLimit);
         if (request <= 0L) {
             return 0L;
-        }
-        if (skipTargetProbe) {
-            long drained = from.drain(tank, request, false);
-            if (drained <= 0L) {
-                return 0L;
-            }
-            return settleFluidLeftover(from, to, type, drained, to.fill(type, drained, false));
         }
         long drainable = from.drain(tank, request, true);
         if (drainable <= 0L) {
@@ -1127,7 +1217,7 @@ public final class StaffLinkTargets {
         if (drained <= 0L) {
             return 0L;
         }
-        return settleFluidLeftover(from, to, type, drained, to.fill(type, drained, false));
+        return settleFluidLeftover(from, delivery, type, drained, to.fill(type, drained, false));
     }
 
     /**
@@ -1155,17 +1245,10 @@ public final class StaffLinkTargets {
      */
     private static long moveOneFluidByType(LongFluidHandler from, LongFluidHandler to,
                                            long limit, FluidStack type,
-                                           long movableLimit, long roomLimit, boolean skipTargetProbe) {
+                                           long movableLimit, long roomLimit, Delivery delivery) {
         long request = fluidRequest(limit, movableLimit, roomLimit);
         if (request <= 0L) {
             return 0L;
-        }
-        if (skipTargetProbe) {
-            long drained = from.drainMatching(type, request, false);
-            if (drained <= 0L) {
-                return 0L;
-            }
-            return settleFluidLeftover(from, to, type, drained, to.fill(type, drained, false));
         }
         long drainable = from.drainMatching(type, request, true);
         if (drainable <= 0L) {
@@ -1180,7 +1263,7 @@ public final class StaffLinkTargets {
         if (drained <= 0L) {
             return 0L;
         }
-        return settleFluidLeftover(from, to, type, drained, to.fill(type, drained, false));
+        return settleFluidLeftover(from, delivery, type, drained, to.fill(type, drained, false));
     }
 
     /** 收集两端过滤器里列出的流体种类（按类型去重）。 */
@@ -1217,7 +1300,7 @@ public final class StaffLinkTargets {
      * <p>两端都已经是 long 契约（本模组 {@link IEnergyManager} 原生直通、MI 的 EU 端点按配置
      * 换算、AppliedFlux 的 ME 通量走 AE 的 long 接口），所以这里一次到位，没有分片循环。</p>
      */
-    private static long moveEnergy(LongEnergyHandler from, LongEnergyHandler to, long limit) {
+    private static long moveEnergy(LongEnergyHandler from, LongEnergyHandler to, long limit, Delivery delivery) {
         long available = from.extract(limit, true);
         if (available <= 0L) {
             return 0L;
@@ -1232,9 +1315,11 @@ public final class StaffLinkTargets {
         if (extracted <= 0L) {
             return 0L;
         }
-        long received = to.receive(extracted, false);
+        long received = Math.max(0, Math.min(extracted, to.receive(extracted, false)));
         if (received < extracted) {
-            from.receive(extracted - received, false);
+            long leftover = extracted - received;
+            long returned = Math.max(0, from.receive(leftover, false));
+            delivery.defer(leftover - returned, null, null);
         }
         return received;
     }
@@ -1249,7 +1334,7 @@ public final class StaffLinkTargets {
      * <p>时序与其它资源一致：先模拟出「源能出多少 ∩ 目标能收多少」，再按这个数量提交，
      * 提交时若目标吐回余量则退回源，保证不凭空消失。</p>
      */
-    private static long moveSource(SourceHandlerView from, SourceHandlerView to, long limit) {
+    private static long moveSource(SourceHandlerView from, SourceHandlerView to, long limit, Delivery delivery) {
         int request = clampToInt(limit);
         if (request <= 0) {
             return 0L;
@@ -1268,9 +1353,11 @@ public final class StaffLinkTargets {
         if (extracted <= 0) {
             return 0L;
         }
-        int received = to.receive(extracted, false);
+        int received = Math.max(0, Math.min(extracted, to.receive(extracted, false)));
         if (received < extracted) {
-            from.receive(extracted - received, false);
+            int leftover = extracted - received;
+            int returned = Math.max(0, from.receive(leftover, false));
+            delivery.defer(leftover - returned, null, null);
         }
         return received;
     }
@@ -1284,7 +1371,8 @@ public final class StaffLinkTargets {
     }
 
     private static long moveChemical(ChemicalHandlerView from, ChemicalHandlerView to, long limit,
-                                     List<LinkFilterSlot> sourceFilter, List<LinkFilterSlot> targetFilter) {
+                                     List<LinkFilterSlot> sourceFilter, List<LinkFilterSlot> targetFilter,
+                                     Delivery delivery) {
         ChemicalStackView simulated = from.extractChemical(limit, true);
         if (simulated == null || simulated.isEmpty() || !matchesChemical(sourceFilter, simulated)
                 || !matchesChemical(targetFilter, simulated)) {
@@ -1296,14 +1384,17 @@ public final class StaffLinkTargets {
             return 0L;
         }
 
-        ChemicalStackView taken = from.extractChemical(accepted, false);
+        ChemicalStackView taken = from.extractChemical(simulated, accepted, false);
         if (taken == null || taken.isEmpty()) {
             return 0L;
         }
         ChemicalStackView leftover = to.insertChemical(taken, false);
         long moved = taken.amount() - (leftover == null ? 0L : leftover.amount());
         if (leftover != null && !leftover.isEmpty()) {
-            from.insertChemical(leftover, false);
+            ChemicalStackView unreturned = from.insertChemical(leftover, false);
+            if (unreturned != null && !unreturned.isEmpty()) {
+                delivery.defer(unreturned.amount(), null, unreturned);
+            }
         }
         return moved;
     }

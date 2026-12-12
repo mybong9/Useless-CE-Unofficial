@@ -5,9 +5,7 @@
       "conditions": {
         "items": [
           {
-            "items": [
-              "#useless_mod:plastic_blocks"
-            ]
+            "tag": "useless_mod:plastic_blocks"
           }
         ]
       },

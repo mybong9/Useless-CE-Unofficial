@@ -43,7 +43,10 @@ public final class AlloyFurnaceParallelCalculator {
     public static int calculateCompletionTargetParallel(
             int initialParallel, long catalystParallel, int materialParallel, int outputParallel) {
         long parallel = Math.min((long) Math.min(materialParallel, outputParallel), catalystParallel);
-        return (int) Math.max(initialParallel, Math.min(Integer.MAX_VALUE, parallel));
+        // If the paid batch no longer fits, keep it ready instead of burning it or
+        // forcing it through occupied slots. New material can still expand a batch.
+        if (outputParallel < Math.min(initialParallel, materialParallel)) return 0;
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, parallel));
     }
 
     public static long calculateAeTaskParallel(

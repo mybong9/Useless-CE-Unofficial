@@ -679,7 +679,8 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
 
     /** 拿到外置存储引用：优先沿用老存档 / 掉落物带过来的 UUID，没有才新建一份。 */
     private void ensurePatternStore(ServerLevel level) {
-        if (patternStoreReference != null) {
+        if (patternStoreReference != null
+                || !ExternalInventoryStore.canBindReference(this, ExternalInventoryKind.COMPACT_PATTERN_BUS)) {
             return;
         }
         patternStoreReference = ExternalInventoryStore.bindRawAt(
@@ -698,6 +699,7 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
      * {@code bindRawAt} 会分叉出一份拷贝，两台机器互不影响。</p>
      */
     public void adoptPatternStore(@Nullable ExternalInventoryReference requested) {
+        if (!ExternalInventoryStore.canBindReference(this, ExternalInventoryKind.COMPACT_PATTERN_BUS)) return;
         if (requested == null || requested.equals(patternStoreReference)
                 || requested.kind() != ExternalInventoryKind.COMPACT_PATTERN_BUS) {
             return;
@@ -729,6 +731,7 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
      * the cluster has not reassembled yet. Drops then carry the same UUID.
      */
     public void commitPatternStoreForRemoval() {
+        if (!ExternalInventoryStore.canBindReference(this, ExternalInventoryKind.COMPACT_PATTERN_BUS)) return;
         if (patternStoreReference == null) {
             ExternalInventoryReference stored = ExternalInventoryStore.getReference(this);
             if (stored != null && stored.kind() == ExternalInventoryKind.COMPACT_PATTERN_BUS) {

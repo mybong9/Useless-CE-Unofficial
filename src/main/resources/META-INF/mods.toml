@@ -61,7 +61,7 @@ description='''这个mod可能很有用，但这个mod很有用不太可能。''
 [[dependencies.${mod_id}]]
     modId="useless_core"
     mandatory=true
-    versionRange="[1.0.14,)"
+    versionRange="[1.0.22-beta,)"
     ordering="AFTER"
     side="BOTH"
 [[dependencies.${mod_id}]]

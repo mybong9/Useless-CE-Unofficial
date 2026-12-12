@@ -81,7 +81,11 @@ public final class FurnaceOutputPort {
             }
             ItemStack toOutput = output.copy();
             toOutput.setCount((int) totalCountLong);
-            outputItem(toOutput, aeOutput, itemHandler, outputSlotsStart, outputSlotsCount);
+            ItemStack leftover = outputItemWithRemainder(
+                    toOutput, aeOutput, itemHandler, outputSlotsStart, outputSlotsCount);
+            if (!leftover.isEmpty() && outputKey != null && onKeyRemainder != null) {
+                onKeyRemainder.accept(outputKey, (long) leftover.getCount());
+            }
         }
 
         for (FluidStack outputFluid : recipe.outputFluids()) {
@@ -103,7 +107,11 @@ public final class FurnaceOutputPort {
             }
             FluidStack toOutput = outputFluid.copy();
             toOutput.setAmount((int) totalAmountLong);
-            outputFluid(toOutput, aeOutput, outputFluidTanks, fluidTankCount);
+            FluidStack leftover = outputFluidWithRemainder(
+                    toOutput, aeOutput, outputFluidTanks, fluidTankCount);
+            if (!leftover.isEmpty() && outputFluidKey != null && onKeyRemainder != null) {
+                onKeyRemainder.accept(outputFluidKey, (long) leftover.getAmount());
+            }
         }
 
         for (var keyOutput : recipe.keyOutputs()) {
@@ -265,7 +273,8 @@ public final class FurnaceOutputPort {
                 continue;
             }
             int inserted = (int) Math.min(remaining, space);
-            slotStack.grow(inserted);
+            // A direct grow bypasses the handler's revision and external-inventory save hook.
+            itemHandler.setStackInSlot(slot, slotStack.copyWithCount(slotStack.getCount() + inserted));
             remaining -= inserted;
         }
         for (int slot = slotsStart; slot < slotsEnd && remaining > 0L; slot++) {
@@ -290,11 +299,13 @@ public final class FurnaceOutputPort {
             int tankCount) {
         long remaining = amount;
         int tanksEnd = Math.min(tanks.length, tankCount);
-        for (int index = 0; index < tanksEnd && remaining > 0L; index++) {
-            int offered = (int) Math.min(remaining, Integer.MAX_VALUE);
-            int inserted = tanks[index].fill(key.toStack(offered), IFluidHandler.FluidAction.EXECUTE);
-            if (inserted > 0) {
-                remaining -= inserted;
+        // Match the capacity planner: top up matching tanks before occupying empty ones.
+        for (int pass = 0; pass < 2 && remaining > 0L; pass++) {
+            for (int index = 0; index < tanksEnd && remaining > 0L; index++) {
+                if (tanks[index].isEmpty() != (pass == 1)) continue;
+                int offered = (int) Math.min(remaining, Integer.MAX_VALUE);
+                int inserted = tanks[index].fill(key.toStack(offered), IFluidHandler.FluidAction.EXECUTE);
+                if (inserted > 0) remaining -= inserted;
             }
         }
         return remaining;
@@ -317,7 +328,8 @@ public final class FurnaceOutputPort {
             if (ItemStack.isSameItemSameTags(slotStack, stack)) {
                 int space = itemHandler.getSlotLimit(i) - slotStack.getCount();
                 int toAdd = Math.min(space, remainingCount);
-                slotStack.grow(toAdd);
+                if (toAdd <= 0) continue;
+                itemHandler.setStackInSlot(i, slotStack.copyWithCount(slotStack.getCount() + toAdd));
                 remainingCount -= toAdd;
             }
         }
@@ -338,10 +350,10 @@ public final class FurnaceOutputPort {
     /** @return 流体槽装不下的剩余部分（全部装入则为 EMPTY） */
     private static FluidStack fillFluidTanks(FluidStack fluidStack, FluidTank[] tanks, int tankCount) {
         FluidStack remainingFluid = fluidStack.copy();
-        for (int i = 0; i < tankCount && !remainingFluid.isEmpty(); i++) {
-            FluidTank tank = tanks[i];
-            FluidStack tankFluid = tank.getFluid();
-            if (tankFluid.isEmpty() || com.sorrowmist.uselesscore.api.fluid.CoreFluidStacks.isSameFluidSameComponents(tankFluid, remainingFluid)) {
+        for (int pass = 0; pass < 2 && !remainingFluid.isEmpty(); pass++) {
+            for (int i = 0; i < tankCount && !remainingFluid.isEmpty(); i++) {
+                FluidTank tank = tanks[i];
+                if (tank.isEmpty() != (pass == 1)) continue;
                 int filled = tank.fill(remainingFluid, IFluidHandler.FluidAction.EXECUTE);
                 remainingFluid.shrink(filled);
             }

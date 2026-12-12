@@ -1,4 +1,6 @@
 {
+  "message.useless_mod.external_inventory_unreadable": "此方块的库存引用无法读取。请恢复原有模组或检查服务器日志。",
+  "message.useless_mod.multiblock_recovery_unreadable": "炉心内仍有无法读取的恢复数据。请恢复原有模组或检查服务器日志后再放置。",
   "gui.useless_mod.furnace.rename": "重命名机器",
   "tooltip.useless_mod.useless_compact_c9.controls": "右键查看 CPU、线程和合成状态。潜行右键打开 ECO 计算通讯接口。",
   "tooltip.useless_mod.useless_compact_f9.controls": "右键查看虚拟合成状态。空手潜行右键打开样板管理，可浏览、放入或取出已装载样板。",

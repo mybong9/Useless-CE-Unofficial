@@ -1,4 +1,6 @@
 {
+  "message.useless_mod.external_inventory_unreadable": "This block still has an unreadable inventory reference. Restore the original mods or check the server log.",
+  "message.useless_mod.multiblock_recovery_unreadable": "This core still contains unrecoverable data. Restore the original mods or check the server log before placing it.",
   "gui.useless_mod.furnace.rename": "Rename machine",
   "tooltip.useless_mod.useless_compact_c9.controls": "Right-click to view CPU, threads and crafting status. Sneak-right-click to open the ECO computation interface.",
   "tooltip.useless_mod.useless_compact_f9.controls": "Right-click to view virtual crafting status. Sneak-right-click with an empty hand to manage installed patterns.",

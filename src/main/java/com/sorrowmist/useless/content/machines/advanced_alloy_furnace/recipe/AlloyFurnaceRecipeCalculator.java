@@ -4,6 +4,7 @@ import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.catalyst.C
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.catalyst.ResolvedCatalystEffect;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.io.FurnaceInputPort;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.chemical.ChemicalKeyProvider;
+import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.chemical.ChemicalStackView;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.chemical.ChemicalKeyProviders;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.chemical.FurnaceChemicalStorage;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.parallel.AlloyFurnaceParallelCalculator;
@@ -230,85 +231,47 @@ public final class AlloyFurnaceRecipeCalculator {
      * 对于每种输出: 可用空间 / 单次产出数量 = 该输出允许的并行数，取所有输出的最小值。
      */
     public int calculateOutputParallel(AdvancedAlloyFurnaceRecipe recipe) {
-        int maxParallel = Integer.MAX_VALUE;
-
-        // 计算物品输出空间限制
-        for (ItemStack output : recipe.outputs()) {
-            long totalSpace = 0;
-            int outputCount = output.getCount();
-
-            if (outputCount <= 0) continue;
-
-            for (int i = OUTPUT_SLOTS_START; i < OUTPUT_SLOTS_START + OUTPUT_SLOTS_COUNT; i++) {
-                ItemStack slotStack = this.itemHandler.getStackInSlot(i);
-                int slotLimit = this.itemHandler.getSlotLimit(i);
-
-                if (slotStack.isEmpty()) {
-                    totalSpace += slotLimit;
-                } else if (ItemStack.isSameItemSameTags(slotStack, output)) {
-                    totalSpace += (long) slotLimit - slotStack.getCount();
-                }
+        int parallel = Integer.MAX_VALUE;
+        if (!recipe.outputs().isEmpty()) {
+            var items = new SharedOutputCapacity<ItemStack>(OUTPUT_SLOTS_COUNT, ItemStack::isSameItemSameTags);
+            for (ItemStack output : recipe.outputs()) items.require(output, output.getCount());
+            for (int slot = OUTPUT_SLOTS_START; slot < OUTPUT_SLOTS_START + OUTPUT_SLOTS_COUNT; slot++) {
+                ItemStack stored = itemHandler.getStackInSlot(slot);
+                items.offer(stored.isEmpty() ? null : stored, (long) itemHandler.getSlotLimit(slot) - stored.getCount());
             }
-
-            // 先除: 可用空间 / 单次产出数量 = 该输出允许的并行数
-            long parallelLong = totalSpace / outputCount;
-            int possibleParallel = parallelLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) parallelLong;
-            maxParallel = Math.min(maxParallel, possibleParallel);
-
-            if (maxParallel <= 0) return 0;
+            parallel = items.limit(parallel);
+            if (parallel == 0) return 0;
         }
 
-        // 计算流体输出空间限制
-        for (FluidStack outputFluid : recipe.outputFluids()) {
-            long totalSpace = 0;
-            int fluidAmount = outputFluid.getAmount();
-
-            if (fluidAmount <= 0) continue;
-
-            for (int i = 0; i < FLUID_TANK_COUNT; i++) {
-                FluidStack tankFluid = this.outputFluidTanks[i].getFluid();
-                int tankCapacity = this.outputFluidTanks[i].getCapacity();
-
-                if (tankFluid.isEmpty()) {
-                    totalSpace += tankCapacity;
-                } else if (com.sorrowmist.uselesscore.api.fluid.CoreFluidStacks.isSameFluidSameComponents(tankFluid, outputFluid)) {
-                    totalSpace += (long) tankCapacity - tankFluid.getAmount();
-                }
+        if (!recipe.outputFluids().isEmpty()) {
+            var fluids = new SharedOutputCapacity<FluidStack>(FLUID_TANK_COUNT,
+                    com.sorrowmist.uselesscore.api.fluid.CoreFluidStacks::isSameFluidSameComponents);
+            for (FluidStack output : recipe.outputFluids()) fluids.require(output, output.getAmount());
+            for (int index = 0; index < FLUID_TANK_COUNT; index++) {
+                FluidTank tank = outputFluidTanks[index];
+                FluidStack stored = tank.getFluid();
+                fluids.offer(stored.isEmpty() ? null : stored, (long) tank.getCapacity() - stored.getAmount());
             }
-
-            // 先除: 可用空间 / 单次产出数量 = 该流体允许的并行数
-            long parallelLong = totalSpace / fluidAmount;
-            int possibleParallel = parallelLong > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) parallelLong;
-            maxParallel = Math.min(maxParallel, possibleParallel);
-
-            if (maxParallel <= 0) return 0;
+            parallel = fluids.limit(parallel);
+            if (parallel == 0) return 0;
         }
 
+        if (recipe.keyOutputs().isEmpty()) return parallel;
         ChemicalKeyProvider provider = currentChemicalKeyProvider();
-        for (var outputChemical : recipe.keyOutputs()) {
-            if (outputChemical == null || outputChemical.what() == null || outputChemical.amount() <= 0L
-                    || !provider.isChemicalKey(outputChemical.what())) {
-                continue;
-            }
-            var view = provider.fromGenericStack(outputChemical);
+        var chemicals = new SharedOutputCapacity<ChemicalStackView>(
+                outputChemicalStorage.size(), ChemicalStackView::isSameType);
+        for (var output : recipe.keyOutputs()) {
+            if (output == null || output.what() == null || output.amount() <= 0L
+                    || !provider.isChemicalKey(output.what())) continue;
+            var view = provider.fromGenericStack(output);
             if (view == null) return 0;
-            long totalSpace = 0L;
-            for (int i = 0; i < this.outputChemicalStorage.size(); i++) {
-                var stored = this.outputChemicalStorage.getStackInSlot(i);
-                if (stored.isEmpty()) {
-                    totalSpace = saturatingAdd(totalSpace, this.outputChemicalStorage.capacity(i));
-                } else if (stored.isSameType(view)) {
-                    long free = this.outputChemicalStorage.capacity(i) - stored.amount();
-                    if (free > 0L) totalSpace = saturatingAdd(totalSpace, free);
-                }
-            }
-            long possible = totalSpace / outputChemical.amount();
-            maxParallel = Math.min(maxParallel,
-                    possible > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) possible);
-            if (maxParallel <= 0) return 0;
+            chemicals.require(view, output.amount());
         }
-
-        return maxParallel;
+        for (int slot = 0; slot < outputChemicalStorage.size(); slot++) {
+            var stored = outputChemicalStorage.getStackInSlot(slot);
+            chemicals.offer(stored.isEmpty() ? null : stored, outputChemicalStorage.capacity(slot) - stored.amount());
+        }
+        return chemicals.limit(parallel);
     }
 
     private ChemicalKeyProvider currentChemicalKeyProvider() {
@@ -316,7 +279,4 @@ public final class AlloyFurnaceRecipeCalculator {
         return registered == ChemicalKeyProvider.NONE ? this.chemicalKeyProvider : registered;
     }
 
-    private static long saturatingAdd(long left, long right) {
-        return right > 0L && left > Long.MAX_VALUE - right ? Long.MAX_VALUE : left + right;
-    }
 }

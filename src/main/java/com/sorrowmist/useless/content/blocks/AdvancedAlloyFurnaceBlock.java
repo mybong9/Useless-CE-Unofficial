@@ -83,7 +83,10 @@ public class AdvancedAlloyFurnaceBlock extends Block implements EntityBlock {
     }
 
     @Override
-    public BlockState getStateForPlacement(BlockPlaceContext context) {
+    public @Nullable BlockState getStateForPlacement(BlockPlaceContext context) {
+        if (!ExternalInventoryStore.canPlaceReferencedInventory(context, ExternalInventoryKind.FURNACE)) {
+            return null;
+        }
         return this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite());
     }
 
@@ -188,6 +191,7 @@ public class AdvancedAlloyFurnaceBlock extends Block implements EntityBlock {
                     blockEntityData.put("AeTasks", aeTasksTag);
                     
                     // 保存其他状态
+                    furnace.saveManualProcessing(blockEntityData, params.getLevel().registryAccess());
                     blockEntityData.putInt(NBTConstants.PROGRESS, furnace.getProgress());
                     blockEntityData.putInt(NBTConstants.MAX_PROGRESS, furnace.getMaxProgress());
                     blockEntityData.putInt(NBTConstants.CURRENT_PARALLEL,
@@ -384,7 +388,7 @@ public class AdvancedAlloyFurnaceBlock extends Block implements EntityBlock {
         
         // 从Data Component中恢复数据
         FurnaceDataComponent component = CoreItemComponents.get(stack, UselessComponents.FURNACE_DATA.get());
-        ExternalInventoryReference requestedReference = CoreItemComponents.get(stack, UselessComponents.EXTERNAL_INVENTORY_REFERENCE.get());
+        ExternalInventoryReference requestedReference = ExternalInventoryStore.getPlacedReference(stack, ExternalInventoryKind.FURNACE);
         if (component != null) {
             CompoundTag blockEntityData = component.data();
             BlockEntity blockEntity = level.getBlockEntity(pos);
@@ -434,6 +438,7 @@ public class AdvancedAlloyFurnaceBlock extends Block implements EntityBlock {
                 furnace.getOutputChemicalStorage().load(
                         blockEntityData, "OutputChemical", level.registryAccess());
                 furnace.readAETasks(blockEntityData);
+                furnace.readManualProcessing(blockEntityData);
 
                 if (blockEntityData.contains(NBTConstants.PROGRESS)) {
                     furnace.setProgress(blockEntityData.getInt(NBTConstants.PROGRESS));

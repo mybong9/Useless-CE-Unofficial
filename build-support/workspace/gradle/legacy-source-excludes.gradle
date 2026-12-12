@@ -115,3 +115,7 @@ sourceSets.main.java {
     exclude 'com/sorrowmist/useless/worldgen/dimension/UselessDimGen3.java'
 }
 
+// CreatorDollBlock is deliberately excluded from this Forge port above.
+sourceSets.main.resources {
+    exclude 'data/useless_mod/loot_tables/blocks/creator_doll_block.json'
+}

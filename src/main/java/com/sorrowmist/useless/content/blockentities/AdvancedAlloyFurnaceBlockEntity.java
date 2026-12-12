@@ -64,6 +64,7 @@ import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.recipe.All
 import com.sorrowmist.useless.content.menus.AdvancedAlloyFurnaceMenu;
 import com.sorrowmist.useless.content.recipe.AdvancedAlloyFurnaceRecipe;
 import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeCatalog;
+import com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeFingerprint;
 import com.sorrowmist.useless.content.recipe.adapters.magic.MagicRecipeProgression;
 import com.sorrowmist.useless.core.config.ConfigManager;
 import com.sorrowmist.useless.core.constants.NBTConstants;
@@ -172,6 +173,9 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
     private boolean hasMold = false;
     @Nullable
     private AdvancedAlloyFurnaceRecipe currentRecipe;
+    private static final String MANUAL_RECIPE = "ManualRecipe";
+    @Nullable
+    private CompoundTag manualCheckpoint;
     // 缓存催化剂解析结果，避免每tick重复解析
     @Nullable
     private ResolvedCatalystEffect cachedCatalystEffect;
@@ -383,6 +387,7 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
     }
 
     private static void tickBatched(Level level, AdvancedAlloyFurnaceBlockEntity entity) {
+        if (!entity.externalInventoryLoaded) return;
         if (!entity.deferredTasksLoaded) {
             // 配方目录由后台线程构建，未就绪时解码会把完好样板判为失效并退还材料，故在此重试。
             entity.deferredTasksLoaded = entity.aeManager.loadDeferredTasks();
@@ -422,6 +427,10 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
         // 先补电再处理配方，本tick抽到的能量当tick即可使用
         entity.drawEnergyFromAeNetwork();
 
+        if (entity.currentRecipe == null && entity.manualCheckpoint != null) {
+            if (!AlloyFurnaceRecipeCatalog.isReady(level)) return;
+            entity.restoreManualProcessing(level);
+        }
         if (entity.currentRecipe == null) {
             entity.tryStartNewRecipe();
         } else {
@@ -692,6 +701,10 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
     private void processCurrentRecipe() {
         if (this.currentRecipe == null) return;
         if (!com.sorrowmist.useless.content.recipe.AlloyFurnaceRecipeEnvironment.check(this, this.currentRecipe).available()) return;
+        if (this.progress >= this.maxProgress) {
+            if (this.shouldSearchRecipe()) this.completeRecipe();
+            return;
+        }
 
         // 每20tick检查一次配方是否切换，避免评分系统不稳定导致连续重启；
         // 等能量时进度停在同一值，靠搜索节流避免逐 tick 重复检查
@@ -814,6 +827,11 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
                 materialSupportedParallel,
                 outputSupportedParallel
         );
+        if (targetParallel <= 0) {
+            // Missing output room can be temporary: keep both progress and paid energy.
+            if (materialSupportedParallel <= 0 || catalystSupportedParallel <= 0) resetProgress();
+            return;
+        }
         if (MagicRecipeProgression.singleUse(this, this.currentRecipe)) {
             targetParallel = Math.min(targetParallel, 1);
         }
@@ -863,6 +881,7 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
      */
     private void startRecipeProcessing(AdvancedAlloyFurnaceRecipe recipe) {
         this.currentRecipe = recipe;
+        this.manualCheckpoint = null;
 
         ItemStack catalystStack = this.itemHandler.getStackInSlot(CATALYST_SLOT);
         int baseTime = recipe.processTime();
@@ -927,6 +946,7 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
                                       @Nullable CompoundTag legacyInventory,
                                       HolderLookup.Provider registries) {
         if (externalInventoryLoaded || level == null || level.isClientSide) return;
+        if (!ExternalInventoryStore.canBindReference(this, ExternalInventoryKind.FURNACE)) return;
         inventoryReference = ExternalInventoryStore.bindAt(
                 level, ExternalInventoryKind.FURNACE, requested, worldPosition,
                 itemHandler, legacyInventory, registries);
@@ -946,6 +966,7 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
                                             @Nullable CompoundTag legacyInventory,
                                             HolderLookup.Provider registries) {
         if (level == null || level.isClientSide) return;
+        if (!ExternalInventoryStore.canBindReference(this, ExternalInventoryKind.FURNACE)) return;
         if (externalInventoryLoaded) {
             if (java.util.Objects.equals(requested, inventoryReference)
                     || (requested == null && legacyInventory == null)) return;
@@ -1427,11 +1448,9 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
         this.maxProgress = tag.getInt(NBTConstants.MAX_PROGRESS);
         this.currentParallel = tag.getInt(NBTConstants.CURRENT_PARALLEL);
         this.hasMold = tag.getBoolean(NBTConstants.HAS_MOLD);
-        this.cachedParallel = tag.getInt(NBTConstants.CACHED_PARALLEL);
-        if (this.cachedParallel <= 0) this.cachedParallel = 1;
+        this.readManualProcessing(tag);
         this.isUselessIngotRecipe = tag.getBoolean(NBTConstants.IS_USELESS_INGOT_RECIPE);
         this.targetUselessIngotTier = tag.getInt(NBTConstants.TARGET_USELESS_INGOT_TIER);
-        this.accumulatedEnergy = tag.getLong(NBTConstants.ACCUMULATED_ENERGY);
 
         for (int i = 0; i < FLUID_TANK_COUNT; i++) {
             String inputFluidTag = NBTConstants.getInputFluidTag(i);
@@ -1509,10 +1528,9 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
         tag.putInt(NBTConstants.MAX_PROGRESS, this.maxProgress);
         tag.putInt(NBTConstants.CURRENT_PARALLEL, this.currentParallel);
         tag.putBoolean(NBTConstants.HAS_MOLD, this.hasMold);
-        tag.putInt(NBTConstants.CACHED_PARALLEL, this.cachedParallel);
+        saveManualProcessing(tag, registries);
         tag.putBoolean(NBTConstants.IS_USELESS_INGOT_RECIPE, this.isUselessIngotRecipe);
         tag.putInt(NBTConstants.TARGET_USELESS_INGOT_TIER, this.targetUselessIngotTier);
-        tag.putLong(NBTConstants.ACCUMULATED_ENERGY, this.accumulatedEnergy);
 
         for (int i = 0; i < FLUID_TANK_COUNT; i++) {
             FluidStack fluid = this.inputFluidTanks[i].getFluid();
@@ -1573,6 +1591,7 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
         CompoundTag tag = this.saveWithoutMetadata();
         // AE 合成任务数据体积大且客户端无需，网络更新包中剥离
         tag.remove("AeTasks");
+        tag.remove(MANUAL_RECIPE);
         tag.remove(NBTConstants.INVENTORY);
         return tag;
     }
@@ -1694,7 +1713,60 @@ public class AdvancedAlloyFurnaceBlockEntity extends AEBaseBlockEntity implement
         );
     }
 
+    /** The catalogue is built asynchronously. Keep the original checkpoint intact until it is ready. */
+    public void readManualProcessing(CompoundTag tag) {
+        this.currentRecipe = null;
+        this.cachedCatalystEffect = null;
+        this.manualCheckpoint = tag.contains(MANUAL_RECIPE) ? tag.getCompound(MANUAL_RECIPE).copy() : null;
+        this.cachedParallel = Math.max(1, tag.getInt(NBTConstants.CACHED_PARALLEL));
+        this.accumulatedEnergy = Math.max(0L, tag.getLong(NBTConstants.ACCUMULATED_ENERGY));
+    }
+
+    public void saveManualProcessing(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putInt(NBTConstants.CACHED_PARALLEL, cachedParallel);
+        tag.putLong(NBTConstants.ACCUMULATED_ENERGY, accumulatedEnergy);
+        if (currentRecipe != null && manualCheckpoint == null && (progress > 0 || accumulatedEnergy > 0L)) {
+            CompoundTag saved = new CompoundTag();
+            saved.putString("Id", currentRecipe.id().toString());
+            saved.putString("Fingerprint", AlloyFurnaceRecipeFingerprint.create(currentRecipe, registries));
+            saved.putString("Catalyst", AlloyFurnaceRecipeFingerprint.safeItemStack(
+                    itemHandler.getStackInSlot(CATALYST_SLOT), registries));
+            manualCheckpoint = saved;
+        }
+        if (manualCheckpoint != null) tag.put(MANUAL_RECIPE, manualCheckpoint.copy());
+    }
+
+    private void restoreManualProcessing(Level level) {
+        // Match physical inputs, mold and tier again. Do not carry progress into a
+        // different recipe, even when a datapack reused the same recipe id.
+        var saved = this.manualCheckpoint;
+        var recipe = recipeCalculator.findMatchingRecipe(level, furnaceTier).orElse(null);
+        ItemStack catalyst = itemHandler.getStackInSlot(CATALYST_SLOT);
+        if (recipe == null || saved == null || progress < 0 || progress > maxProgress || maxProgress <= 0
+                || !saved.getString("Id").equals(recipe.id().toString())
+                || !saved.getString("Fingerprint").equals(AlloyFurnaceRecipeFingerprint.create(recipe, level.registryAccess()))
+                || !saved.getString("Catalyst").equals(AlloyFurnaceRecipeFingerprint.safeItemStack(catalyst, level.registryAccess()))
+                || !recipeCalculator.canConsumeRecipeInputs(recipe, cachedParallel, furnaceTier)) {
+            resetProgress();
+            return;
+        }
+        ResolvedCatalystEffect effect = CatalystEffectResolver.resolve(recipe, catalyst, recipe.processTime());
+        if (effect.processTime() != maxProgress || cachedParallel > effect.recipeParallel()
+                || cachedParallel > AlloyFurnaceParallelCalculator.calculateEnergyParallel(recipe, effect)
+                || (cachedParallel > 1 && MagicRecipeProgression.singleUse(this, recipe))) {
+            resetProgress();
+            return;
+        }
+        this.currentRecipe = recipe;
+        this.cachedCatalystEffect = effect;
+        this.isUselessIngotRecipe = effect.uselessIngotRecipe();
+        this.targetUselessIngotTier = effect.targetUselessIngotTier();
+        this.accumulatedEnergy = Math.min(accumulatedEnergy, AlloyFurnaceRecipeExecutor.calculateTargetTotalEnergy(
+                recipe.energy(), cachedParallel, effect));
+    }
+
     private void resetProgress() {
+        this.manualCheckpoint = null;
         this.progress = 0;
         this.currentRecipe = null;
         this.cachedCatalystEffect = null;

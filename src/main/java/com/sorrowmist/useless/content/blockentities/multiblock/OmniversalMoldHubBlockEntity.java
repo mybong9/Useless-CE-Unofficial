@@ -100,6 +100,7 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
                                       @Nullable CompoundTag legacyInventory,
                                       HolderLookup.Provider registries) {
         if (level == null || level.isClientSide) return;
+        if (!ExternalInventoryStore.canBindReference(this, ExternalInventoryKind.MOLD_HUB)) return;
         if (externalInventoryLoaded) {
             // 放置方块时 vanilla 会先调 clearRemoved()、后调 setPlacedBy()，前者可能在物品上的引用
             // 尚未写入 BE 组件字段时抢先绑定了临时占位。此处必须用物品携带的引用覆盖它，
@@ -122,6 +123,7 @@ public final class OmniversalMoldHubBlockEntity extends BlockEntity implements M
                                             @Nullable CompoundTag legacyInventory,
                                             HolderLookup.Provider registries) {
         if (level == null || level.isClientSide) return;
+        if (!ExternalInventoryStore.canBindReference(this, ExternalInventoryKind.MOLD_HUB)) return;
         if (externalInventoryLoaded) {
             if (java.util.Objects.equals(requested, inventoryReference)
                     || (requested == null && legacyInventory == null)) return;

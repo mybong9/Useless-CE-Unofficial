@@ -42,6 +42,10 @@ public final class StaffLinkSavedData extends com.sorrowmist.uselesscore.api.reg
 
     private CompoundTag keyReturns = new CompoundTag();
 
+    public boolean hasPendingReturns() {
+        return !keyReturns.isEmpty();
+    }
+
     public CompoundTag pendingKeyReturn(String endpoint) {
         return keyReturns.getCompound(endpoint);
     }

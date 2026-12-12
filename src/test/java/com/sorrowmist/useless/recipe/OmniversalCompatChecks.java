@@ -17,6 +17,7 @@ public final class OmniversalCompatChecks {
     }
 
     public static void main(String[] args) {
+        SharedOutputCapacityChecks.run();
         StructurePreviewChecks.run();
         largeTable();
         variableRemainders();

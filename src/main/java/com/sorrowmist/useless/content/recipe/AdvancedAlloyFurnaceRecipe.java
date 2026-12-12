@@ -53,6 +53,7 @@ public record AdvancedAlloyFurnaceRecipe(
 
     private static final int SIZED_FLUID_NETWORK_VERSION = -1;
     private static final int LONG_SIZED_FLUID_NETWORK_VERSION = -2;
+    private static final int WIDE_ITEM_OUTPUT_NETWORK_VERSION = -3;
     private static final Codec<List<LongSizedFluidIngredient>> INPUT_FLUIDS_CODEC = Codec.either(
             LongSizedFluidIngredient.CODEC.codec().listOf(),
             com.sorrowmist.uselesscore.api.fluid.CoreFluidStackCodecs.STACK.listOf().flatXmap(
@@ -85,9 +86,11 @@ public record AdvancedAlloyFurnaceRecipe(
             (buf, r) -> {
                 CoreByteBufCodecs.RESOURCE_LOCATION.encode(buf, r.id());
                 CountedIngredient.STREAM_CODEC.apply(CoreByteBufCodecs.list()).encode(buf, r.inputs());
-                boolean fitsLegacyFormat = r.inputFluids().stream().allMatch(LongSizedFluidIngredient::fitsInt);
-                buf.writeVarInt(fitsLegacyFormat
-                        ? SIZED_FLUID_NETWORK_VERSION : LONG_SIZED_FLUID_NETWORK_VERSION);
+                boolean wideItemOutputs = r.outputs().stream().anyMatch(stack -> stack.getCount() > Byte.MAX_VALUE);
+                boolean fitsLegacyFormat = !wideItemOutputs
+                        && r.inputFluids().stream().allMatch(LongSizedFluidIngredient::fitsInt);
+                buf.writeVarInt(wideItemOutputs ? WIDE_ITEM_OUTPUT_NETWORK_VERSION
+                        : fitsLegacyFormat ? SIZED_FLUID_NETWORK_VERSION : LONG_SIZED_FLUID_NETWORK_VERSION);
                 CoreByteBufCodecs.VAR_INT.encode(buf, r.inputFluids().size());
                 for (LongSizedFluidIngredient inputFluid : r.inputFluids()) {
                     if (fitsLegacyFormat) {
@@ -97,7 +100,8 @@ public record AdvancedAlloyFurnaceRecipe(
                     }
                 }
                 com.sorrowmist.uselesscore.api.network.codec.CoreAeCodecs.GENERIC_STACK_STREAM.apply(CoreByteBufCodecs.list()).encode(buf, r.keyInputs());
-                CoreByteBufCodecs.ITEM_STACK.apply(CoreByteBufCodecs.list()).encode(buf, r.outputs());
+                (wideItemOutputs ? CoreByteBufCodecs.RECIPE_ITEM_STACK : CoreByteBufCodecs.ITEM_STACK)
+                        .apply(CoreByteBufCodecs.list()).encode(buf, r.outputs());
                 CoreByteBufCodecs.FLUID_STACK.apply(CoreByteBufCodecs.list()).encode(buf, r.outputFluids());
                 com.sorrowmist.uselesscore.api.network.codec.CoreAeCodecs.GENERIC_STACK_STREAM.apply(CoreByteBufCodecs.list()).encode(buf, r.keyOutputs());
                 CoreByteBufCodecs.VAR_LONG.encode(buf, r.energy());
@@ -122,7 +126,8 @@ public record AdvancedAlloyFurnaceRecipe(
                         inputFluids.add(LongSizedFluidIngredient.from(
                                 SizedFluidIngredient.STREAM_CODEC.decode(buf)));
                     }
-                } else if (fluidFormat == LONG_SIZED_FLUID_NETWORK_VERSION) {
+                } else if (fluidFormat == LONG_SIZED_FLUID_NETWORK_VERSION
+                        || fluidFormat == WIDE_ITEM_OUTPUT_NETWORK_VERSION) {
                     int size = CoreByteBufCodecs.VAR_INT.decode(buf);
                     if (size < 0) {
                         throw new IllegalArgumentException("Negative long sized fluid ingredient list length: " + size);
@@ -139,7 +144,9 @@ public record AdvancedAlloyFurnaceRecipe(
                     }
                 }
                 List<GenericStack> keyInputs = com.sorrowmist.uselesscore.api.network.codec.CoreAeCodecs.GENERIC_STACK_STREAM.apply(CoreByteBufCodecs.list()).decode(buf);
-                List<ItemStack> outputs = CoreByteBufCodecs.ITEM_STACK.apply(CoreByteBufCodecs.list()).decode(buf);
+                List<ItemStack> outputs = (fluidFormat == WIDE_ITEM_OUTPUT_NETWORK_VERSION
+                        ? CoreByteBufCodecs.RECIPE_ITEM_STACK : CoreByteBufCodecs.ITEM_STACK)
+                        .apply(CoreByteBufCodecs.list()).decode(buf);
                 List<FluidStack> outputFluids = CoreByteBufCodecs.FLUID_STACK.apply(CoreByteBufCodecs.list()).decode(buf);
                 List<GenericStack> keyOutputs = com.sorrowmist.uselesscore.api.network.codec.CoreAeCodecs.GENERIC_STACK_STREAM.apply(CoreByteBufCodecs.list()).decode(buf);
                 long energy = CoreByteBufCodecs.VAR_LONG.decode(buf);

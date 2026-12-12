@@ -166,6 +166,7 @@ public final class MePatternAssemblyBlockEntity extends AEBaseBlockEntity
                                       @Nullable CompoundTag legacyInventory,
                                       HolderLookup.Provider registries) {
         if (externalInventoryLoaded || level == null || level.isClientSide) return;
+        if (!ExternalInventoryStore.canBindReference(this, ExternalInventoryKind.PATTERN_ASSEMBLY)) return;
         inventoryReference = ExternalInventoryStore.bindAt(
                 level, ExternalInventoryKind.PATTERN_ASSEMBLY, requested, worldPosition,
                 patterns, legacyInventory, registries);
@@ -181,6 +182,7 @@ public final class MePatternAssemblyBlockEntity extends AEBaseBlockEntity
                                             @Nullable CompoundTag legacyInventory,
                                             HolderLookup.Provider registries) {
         if (level == null || level.isClientSide) return;
+        if (!ExternalInventoryStore.canBindReference(this, ExternalInventoryKind.PATTERN_ASSEMBLY)) return;
         if (externalInventoryLoaded) {
             if (java.util.Objects.equals(requested, inventoryReference)
                     || (requested == null && legacyInventory == null)) return;
