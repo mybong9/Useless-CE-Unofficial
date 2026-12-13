@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * 紧凑 F9 对外的流体接口：填充进入冷却液输入仓，抽取来自冷却副产物输出仓。
  *
- * <p>库存直接使用 NeoECOAE 自己的 {@link LongFluidTank}，这样 20.5.7 的冷却控制器、
+ * <p>库存直接使用 NeoECOAE 自己的 {@link LongFluidTank}，这样 20.5.11 的冷却控制器、
  * 流体仓以及 {@code getStoredFluidAmount()} 的 long 转换都按原版类型正常工作；
  * F9 只是把 8 台主机的输入/输出池合并成同一个实例。</p>
  *

@@ -10,24 +10,20 @@ import cn.dancingsnow.neoecoae.api.me.provider.ECOBatchDispatchContext;
 import java.math.BigInteger;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingSystemBlockEntity;
-import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOBatchCraftingRequest;
-import cn.dancingsnow.neoecoae.crafting.execution.fastpath.ECOExtractedPatternExecution;
+import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingCluster;
 import com.sorrowmist.useless.compat.neoecoae.compact.entity.CompactF9BlockEntity;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.WeakHashMap;
 
 /** A native ECO 20 pattern-bus service aggregating the compact host's shadow buses. */
 public final class CompactPatternProvider extends ECOCraftingPatternBusBlockEntity {
     private final CompactF9BlockEntity host;
     private final List<ECOCraftingPatternBusBlockEntity> buses = new ArrayList<>();
-    private final Map<BatchFastPathOffer, ECOCraftingPatternBusBlockEntity> offerOwners = new WeakHashMap<>();
 
     public CompactPatternProvider(CompactF9BlockEntity host) {
         super(host.getType(), host.getBlockPos(), host.getBlockState());
@@ -39,19 +35,23 @@ public final class CompactPatternProvider extends ECOCraftingPatternBusBlockEnti
     public void bind(List<? extends ECOCraftingPatternBusBlockEntity> source) {
         buses.clear();
         buses.addAll(source);
-        offerOwners.clear();
         if (host.getLevel() != null) setLevel(host.getLevel());
     }
 
     public boolean isEmpty() { return buses.isEmpty(); }
     public List<ECOCraftingPatternBusBlockEntity> buses() { return List.copyOf(buses); }
 
-    // The aggregate provider has no native cluster. Prepare and dispatch on the bus that owns the pattern.
+    // ECO's single-craft dispatcher (including the slow fallback) queries these two accessors.
+    // Let it use the host's pooled workers for both regular and accelerated dispatch.
+    @Override public NECraftingCluster getCraftingCluster() { return host == null ? null : host.getCluster(); }
+    @Override public ECOCraftingSystemBlockEntity getCraftingController() { return host; }
+
+    // Batch preparations carry the owning bus's commit callback and must stay on that bus.
     @Override
     public Preparation eco$prepareFastPath(ECOBatchDispatchContext context) {
         Preparation best = null;
         for (var bus : buses) {
-            if (!bus.getAvailablePatterns().contains(context.execution().details())) continue;
+            if (!bus.getAvailablePatterns().contains(context.pattern())) continue;
             var preparation = bus.eco$prepareFastPath(context);
             if (preparation != null && (best == null || preparation.capacity() > best.capacity())) {
                 best = preparation;
@@ -63,7 +63,7 @@ public final class CompactPatternProvider extends ECOCraftingPatternBusBlockEnti
     @Override
     public ExactPreparation eco$prepareExactFastPath(ECOBatchDispatchContext context, BigInteger count) {
         for (var bus : buses) {
-            if (!bus.getAvailablePatterns().contains(context.execution().details())) continue;
+            if (!bus.getAvailablePatterns().contains(context.pattern())) continue;
             var preparation = bus.eco$prepareExactFastPath(context, count);
             if (preparation != null) return preparation;
         }
@@ -71,7 +71,6 @@ public final class CompactPatternProvider extends ECOCraftingPatternBusBlockEnti
     }
     @Override public void onReady() {}
     @Override public IGrid getGrid() { return host.getMainNode().getGrid(); }
-    @Override public ECOCraftingSystemBlockEntity getCraftingController() { return host; }
 
     @Override
     public List<IPatternDetails> getAvailablePatterns() {
@@ -96,14 +95,6 @@ public final class CompactPatternProvider extends ECOCraftingPatternBusBlockEnti
     }
 
     @Override
-    public boolean pushPattern(ECOExtractedPatternExecution execution, UUID jobId) {
-        for (ECOCraftingPatternBusBlockEntity bus : buses) {
-            if (bus.pushPattern(execution, jobId)) return true;
-        }
-        return false;
-    }
-
-    @Override
     public boolean isBusy() {
         return buses.isEmpty() || buses.stream().allMatch(ECOCraftingPatternBusBlockEntity::isBusy);
     }
@@ -117,29 +108,8 @@ public final class CompactPatternProvider extends ECOCraftingPatternBusBlockEnti
 
     @Override
     public int getAvailableThreadSlots() {
-        long count = 0;
-        for (ECOCraftingPatternBusBlockEntity bus : buses) count += bus.getAvailableThreadSlots();
-        return (int) Math.min(Integer.MAX_VALUE, count);
-    }
-
-    @Override
-    public BatchFastPathOffer findBatchFastPathOffer(ECOExtractedPatternExecution execution, int maximum) {
-        BatchFastPathOffer best = null;
-        ECOCraftingPatternBusBlockEntity owner = null;
-        for (var bus : buses) {
-            var candidate = bus.findBatchFastPathOffer(execution, maximum);
-            if (candidate != null && (best == null || candidate.maxBatchSize() > best.maxBatchSize())) {
-                best=candidate; owner=bus;
-            }
-        }
-        if(best!=null) offerOwners.put(best,owner);
-        return best;
-    }
-
-    @Override
-    public boolean pushBatch(ECOBatchCraftingRequest request, BatchFastPathOffer offer) {
-        ECOCraftingPatternBusBlockEntity owner = offerOwners.remove(offer);
-        return owner != null && owner.pushBatch(request, offer);
+        // Every shadow bus reports the same cluster-wide worker pool.
+        return buses.isEmpty() ? 0 : super.getAvailableThreadSlots();
     }
 
     @Override

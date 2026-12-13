@@ -177,9 +177,11 @@ dependencies {
         }
     }
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-    // Local Forge 1.20.1 Neo ECO release supplied with this workspace.
-    compileOnly fg.deobf('local.neoecoae:neoecoae:20.5.7')
-    runtimeOnly fg.deobf('local.neoecoae:neoecoae:20.5.7')
+    // NeoECO 20.5.11 supplies the grid CPU and catalog-backed infinite storage APIs.
+    def neoEco = file('libs/neoecoae-20.5.11.jar').isFile()
+            ? 'local.neoecoae:neoecoae:20.5.11' : 'maven.modrinth:neoecoae:Kk0KnrUl'
+    compileOnly fg.deobf(neoEco)
+    runtimeOnly fg.deobf(neoEco)
     compileOnly fg.deobf('local.neoecoae:Registrate:MC1.20-1.3.11')
     compileOnly files('libs/mixinextras-common-0.5.5.jar')
     implementation fg.deobf('maven.modrinth:ldlib:mc1.20.1-1.0.52.a-forge')

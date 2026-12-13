@@ -6,8 +6,9 @@
   "mixins": [
     "NeoEcoPatternBusInventoryAccessor",
     "NeoEcoCpuMixin",
-    "CrazyAeEcoOutputMixin",
+    "CrazyAeEcoCpuListMixin",
     "CompactLogicalNetworkMixin",
+    "CompactInfiniteStorageMixin",
     "NeoEcoSubmissionScopeMixin",
     "NeoEcoPatternBusCapacityMixin",
     "CompactInterfaceRpcMixin",

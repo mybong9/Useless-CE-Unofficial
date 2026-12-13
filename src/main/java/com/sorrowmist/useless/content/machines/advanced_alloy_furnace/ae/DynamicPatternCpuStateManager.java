@@ -29,8 +29,6 @@ import java.util.WeakHashMap;
 public final class DynamicPatternCpuStateManager {
     public static final DynamicPatternCpuStateManager INSTANCE = new DynamicPatternCpuStateManager();
     public static final String NBT_KEY = "uselessModDynamicComponentState";
-    private static final String ECO_CPU_LOGIC_CLASS =
-            "cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPULogic";
 
     private final Map<Object, CpuState> states = new WeakHashMap<>();
     private final Map<UUID, EcoState> ecoStates = new LinkedHashMap<>();
@@ -72,7 +70,7 @@ public final class DynamicPatternCpuStateManager {
             states.put(logic, state);
         }
         state.register(pattern, finalOutputKey, pushedCopies);
-        if (ECO_CPU_LOGIC_CLASS.equals(logic.getClass().getName())) {
+        if (logic instanceof com.sorrowmist.useless.compat.neoecoae.NeoEcoJobBridge.Logic) {
             stagedEcoOwners.computeIfAbsent(craftingId, ignored -> new LinkedHashSet<>()).add(logic);
         }
     }
@@ -223,7 +221,7 @@ public final class DynamicPatternCpuStateManager {
             return false;
         }
         for (EcoState state : ecoStates.values()) {
-            if (state.grid == grid && !state.pending.isEmpty()) {
+            if (!state.pending.isEmpty() && state.currentGrid() == grid) {
                 return true;
             }
         }
@@ -238,7 +236,7 @@ public final class DynamicPatternCpuStateManager {
         }
         List<EcoCandidate> result = new ArrayList<>();
         for (EcoState state : ecoStates.values()) {
-            if (state.grid != grid) {
+            if (state.pending.isEmpty() || state.currentGrid() != grid) {
                 continue;
             }
             for (PendingSnapshot pending : state.pending.snapshots()) {
@@ -623,12 +621,21 @@ public final class DynamicPatternCpuStateManager {
         }
     }
 
+    /** Optional CPU hook: the grid can change after a chunk restore or network split. */
+    public interface EcoGridOwner {
+        @Nullable Object useless$currentEcoGrid();
+    }
+
     private static final class EcoState {
         private final UUID craftingId;
         private Object cpu;
         private Object grid;
         private CpuState pending;
         private boolean wasStaged;
+
+        private @Nullable Object currentGrid() {
+            return cpu instanceof EcoGridOwner owner ? owner.useless$currentEcoGrid() : grid;
+        }
 
         private EcoState(UUID craftingId, Object cpu, Object grid, CpuState pending) {
             this.craftingId = craftingId;

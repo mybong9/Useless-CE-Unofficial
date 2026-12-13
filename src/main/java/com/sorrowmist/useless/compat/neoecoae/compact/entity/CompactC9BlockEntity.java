@@ -236,11 +236,6 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
             fleet.add(shadow);
         }
 
-        restoreThreadingCoreData(level.registryAccess());
-        for (CompactComputationCluster member : fleet) {
-            linkAll(member);
-        }
-
         NEComputationNetworkCluster network = new NEComputationNetworkCluster();
         List<NEComputationCluster> members = new ArrayList<>(fleet);
         network.configure(members);
@@ -250,6 +245,13 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
         }
 
         this.compactNetworkCluster = network;
+        // linkAll restores active CPUs and checks their reservations immediately.
+        // Install the shared byte pool first so large valid jobs are not cancelled.
+        restoreThreadingCoreData(level.registryAccess());
+        for (CompactComputationCluster member : fleet) {
+            linkAll(member);
+        }
+
         this.pendingCpuAnnounce = true;
         compactInterface.attach(level, cluster, getMainNode());
         LOGGER.debug("Compact C9 at {} assembled {} pooled hosts", worldPosition, fleet.size());

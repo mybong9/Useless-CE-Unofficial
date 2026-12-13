@@ -18,12 +18,17 @@ import java.util.Set;
 /** Persists dynamic-output reservations through NeoECOAE's public job attachment API. */
 public final class NeoEcoDynamicJobAttachment implements CoreCraftingJobs.Attachment {
     private final UUID craftingJobId;
-    private final Object cpu;
-    private final Object grid;
+    private Object cpu;
+    private Object grid;
     private final Map<AEKey, Set<AEKey>> actualKeys = new LinkedHashMap<>();
 
     public NeoEcoDynamicJobAttachment(CoreCraftingJobs.Context context) {
         this.craftingJobId = context.craftingJobId();
+        rebind(context);
+    }
+
+    public void rebind(CoreCraftingJobs.Context context) {
+        if (!craftingJobId.equals(context.craftingJobId())) throw new IllegalArgumentException("Mismatched ECO job");
         this.cpu = context.cpu();
         this.grid = NeoEcoCompat.grid(context);
         DynamicPatternCpuStateManager.INSTANCE.ensureEcoJob(craftingJobId, cpu, grid);

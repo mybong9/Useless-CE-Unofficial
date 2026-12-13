@@ -17,15 +17,17 @@ Minecraft **1.20.1**, **Forge**, mod ID `useless_mod`.
 <!-- runtime-dependencies:start -->
 ## 运行环境与依赖版本
 
-对应发布版本为 **1.4.26**。Minecraft **1.20.1 / Forge**，Java **17+**。
+对应版本：**1.5.0**。Minecraft **1.20.1 / Forge**，Java **17+**。
 以下范围依据发布 JAR 的加载声明，其他模组仍需满足各自前置要求。
+
+NeoECO 仍为可选联动。如果已安装，请将客户端与服务端一起升级到 [Neo ECO AE Extension 20.5.11（Forge 1.20.1，官方发布页）](https://modrinth.com/mod/neoecoae/version/Kk0KnrUl) 或更高版本。旧版 NeoECO 不能与 Useless Mod 1.5.0 同时加载。升级前请备份存档，替换旧 JAR，不要让同一模组的两个版本同时存在。
 
 ### 必需前置
 
 | Mod ID | 版本范围 | 适用端 |
 | --- | --- | --- |
 | `forge` | `[47,)` | 客户端、服务端 |
-| `useless_core` | `[1.0.14,)` | 客户端、服务端 |
+| `useless_core` | `[1.0.22-beta,)` | 客户端、服务端 |
 | `minecraft` | `[1.20.1]` | 客户端、服务端 |
 | `ae2` | `[15.0.0,)` | 客户端、服务端 |
 
@@ -45,7 +47,7 @@ Minecraft **1.20.1**, **Forge**, mod ID `useless_mod`.
 | `expatternprovider` | `[1.0.0,)` | 客户端、服务端 |
 | `nuclearcraft` | `[0,)` | 客户端、服务端 |
 | `bmaddon` | `[0,)` | 客户端、服务端 |
-| `neoecoae` | `[20.5.7,)` | 客户端、服务端 |
+| `neoecoae` | `[20.5.11,)` | 可选；安装时双端均需 20.5.11 或更高版本 |
 | `gtceu` | `[0,)` | 客户端、服务端 |
 | `gtlcore` | `[0,)` | 客户端、服务端 |
 | `gtmthings` | `[0,)` | 客户端、服务端 |
@@ -56,8 +58,6 @@ Minecraft **1.20.1**, **Forge**, mod ID `useless_mod`.
 | `embers` | `[0,)` | 客户端、服务端 |
 | `mna` | `[0,)` | 客户端、服务端 |
 | `magichem` | `[0,)` | 客户端、服务端 |
-
-
 
 `[x,)` 表示最低 x、无上限；`[0,)` 表示未限定最低版本。未在表中列出的其他动态联动仍可存在。
 

@@ -51,10 +51,10 @@ public final class NeoEcoDynamicOutputCompat {
 
     private static long route(ECOCraftingCPU cpu, DynamicPatternCpuStateManager.EcoCandidate candidate,
             AEKey actualKey, long amount, Actionable mode) {
-        if (actualKey.equals(candidate.exactExpectedKey())
-                && cpu instanceof cn.dancingsnow.neoecoae.crafting.execution.ECOCraftingCPU nativeCpu) {
-            var logic = nativeCpu.getLogic();
-            if (!candidate.craftingId().equals(logic.getProcessingJobId())) {
+        if (actualKey.equals(candidate.exactExpectedKey())) {
+            var logic = cpu.getLogic();
+            if (!(logic instanceof NeoEcoJobBridge.Logic job)
+                    || !candidate.craftingId().equals(job.getProcessingJobId())) {
                 return 0L;
             }
             // ECO's normal input buffer reserves feedback for the next cycle before delivering the final output.
