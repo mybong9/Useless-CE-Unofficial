@@ -15,8 +15,7 @@ import cn.dancingsnow.neoecoae.multiblock.calculator.NEComputationClusterCalcula
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationNetworkCluster;
 import com.sorrowmist.useless.compat.neoecoae.compact.ui.CompactUiHost;
-import net.minecraft.world.entity.player.Player;
-import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
+import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 
 import com.sorrowmist.useless.compat.neoecoae.compact.NeoEcoCompactRegistry;
 import com.sorrowmist.useless.compat.neoecoae.compact.block.CompactTicker;
@@ -27,7 +26,6 @@ import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationDr
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationHostBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowComputationParallelCoreBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowThreadingCoreBlockEntity;
-import com.sorrowmist.useless.compat.neoecoae.compact.ui.CompactSingleBlockUI;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -375,23 +373,6 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
         return compactNetworkCluster;
     }
 
-    // ------------------------------------------------ 通讯接口界面（影子接口）入口
-
-    @Override
-    public ModularUI createUI(Player player) {
-        return createCompactUI(player, false);
-    }
-
-    @Override
-    public ModularUI createCompactUI(Player player, boolean interfaceMode) {
-        ModularUI interfaceUI = compactInterface.createUI(player, interfaceMode);
-        return interfaceUI == null ? super.createUI(new cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder(player, getBlockPos())).nativeUI(this) : interfaceUI;
-    }
-
-
-
-
-
     @Override
     public void saveAdditional(CompoundTag data) {
         net.minecraft.core.HolderLookup.Provider registries = com.sorrowmist.uselesscore.api.registry.CoreRegistries.lookup(this);
@@ -438,7 +419,7 @@ public class CompactC9BlockEntity extends ECOComputationSystemBlockEntity
     @Override public boolean hasHighEnergyNetworkSwitch() { return true; }
     @Override public boolean hasNetworkSwitch() { return true; }
 
-    @Override public net.minecraft.world.level.block.entity.BlockEntity compactInterfaceTarget() {
+    @Override public ECOMachineInterfaceBlockEntity<?> compactInterfaceTarget() {
         return compactInterface.interfaceTarget();
     }
 

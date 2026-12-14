@@ -1,6 +1,7 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.entity;
 
 import appeng.api.networking.GridFlags;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
@@ -21,8 +22,8 @@ import cn.dancingsnow.neoecoae.multiblock.calculator.NECraftingClusterCalculator
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingCluster;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingNetworkCluster;
 import com.sorrowmist.useless.compat.neoecoae.compact.ui.CompactUiHost;
-import net.minecraft.world.entity.player.Player;
-import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
+import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
+import cn.dancingsnow.neoecoae.api.CraftingPatternMenuHost;
 
 import com.sorrowmist.useless.compat.neoecoae.compact.NeoEcoCompactRegistry;
 import com.sorrowmist.useless.compat.neoecoae.compact.block.CompactTicker;
@@ -37,7 +38,6 @@ import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowCraftingWorke
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowFluidInputHatchBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowFluidOutputHatchBlockEntity;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.ShadowNodeLink;
-import com.sorrowmist.useless.compat.neoecoae.compact.ui.CompactSingleBlockUI;
 import com.sorrowmist.uselesscore.api.component.ExternalInventoryKind;
 import com.sorrowmist.uselesscore.api.component.ExternalInventoryReference;
 import com.sorrowmist.useless.world.inventory.ExternalInventoryStore;
@@ -86,7 +86,7 @@ import java.util.Set;
  * {@link ExternalInventoryStore} 里那份 UUID 键控的外置存档中（见 {@link #PATTERN_BUS_KEY}）。</p>
  */
 public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
-        implements CompactUiHost, CompactHost<NECraftingCluster>, CompactTicker, ICraftingProvider {
+        implements CompactUiHost, CraftingPatternMenuHost, CompactHost<NECraftingCluster>, CompactTicker, ICraftingProvider {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CompactF9BlockEntity.class);
 
@@ -891,25 +891,25 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
         return ((CompactF9FluidHandler) fluidHandler).inputRecoveryHandler();
     }
 
-    /** Client-side bridge for ECO's chunked pattern preview transport. */
-
-
     // ------------------------------------------------ 通讯接口界面（影子接口）入口
 
     @Override
-    public ModularUI createUI(Player player) {
-        return createCompactUI(player, false);
+    public ECOMachineInterfaceBlockEntity<?> getCraftingPatternMenuInterface() {
+        return compactInterfaceTarget();
     }
 
     @Override
-    public ModularUI createCompactUI(Player player, boolean interfaceMode) {
-        ModularUI interfaceUI = compactInterface.createUI(player, interfaceMode);
-        return interfaceUI == null ? super.createUI(new cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder(player, getBlockPos())).nativeUI(this) : interfaceUI;
+    public Object getCraftingPatternMenuLayoutKey() {
+        var bus = exposedBus;
+        return bus == null ? null : new MenuLayout(bus, bus.getGrid(), bus.getPatternSlotCount(), bus.getAuxiliaryRevision());
     }
 
+    private record MenuLayout(ExposedPatternBusBlockEntity bus, IGrid grid, int slots, long layoutRevision) {}
 
-
-
+    /** Only the live aggregate may back this host's native pattern slots. */
+    public ExposedPatternBusBlockEntity compactMenuBus() {
+        return exposedBus;
+    }
 
     @Override
     public void saveAdditional(CompoundTag data) {
@@ -997,7 +997,7 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
     @Override public boolean hasHighEnergyNetworkSwitch() { return true; }
     @Override public boolean hasNetworkSwitch() { return true; }
 
-    @Override public net.minecraft.world.level.block.entity.BlockEntity compactInterfaceTarget() {
+    @Override public ECOMachineInterfaceBlockEntity<?> compactInterfaceTarget() {
         return compactInterface.interfaceTarget();
     }
 

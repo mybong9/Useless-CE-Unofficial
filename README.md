@@ -17,10 +17,10 @@ Minecraft **1.20.1**, **Forge**, mod ID `useless_mod`.
 <!-- runtime-dependencies:start -->
 ## 运行环境与依赖版本
 
-对应版本：**1.5.0**。Minecraft **1.20.1 / Forge**，Java **17+**。
+**Useless Mod 1.5.1** 适用于 Minecraft **1.20.1 / Forge** 和 Java **17+**，推荐配套使用 **Useless Core 1.1.0**。
 以下范围依据发布 JAR 的加载声明，其他模组仍需满足各自前置要求。
 
-NeoECO 仍为可选联动。如果已安装，请将客户端与服务端一起升级到 [Neo ECO AE Extension 20.5.11（Forge 1.20.1，官方发布页）](https://modrinth.com/mod/neoecoae/version/Kk0KnrUl) 或更高版本。旧版 NeoECO 不能与 Useless Mod 1.5.0 同时加载。升级前请备份存档，替换旧 JAR，不要让同一模组的两个版本同时存在。
+NeoECO 仍为可选联动。如果已安装，请将客户端与服务端一起升级到 [Neo ECO AE Extension 20.5.11（Forge 1.20.1，官方发布页）](https://modrinth.com/mod/neoecoae/version/Kk0KnrUl) 或更高版本。升级前请备份存档，替换旧 JAR，不要让同一模组的两个版本同时存在。
 
 ### 必需前置
 

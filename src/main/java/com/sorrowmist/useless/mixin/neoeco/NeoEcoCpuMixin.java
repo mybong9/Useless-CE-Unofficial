@@ -1,20 +1,17 @@
 package com.sorrowmist.useless.mixin.neoeco;
 
-import cn.dancingsnow.neoecoae.api.me.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import com.sorrowmist.useless.compat.neoecoae.NeoEcoOutputClaimBridge;
 import com.sorrowmist.useless.compat.neoecoae.NeoEcoJobBridge;
-import com.sorrowmist.useless.compat.neoecoae.NeoEcoCompat;
-import com.sorrowmist.useless.compat.neoecoae.NeoEcoDynamicJobAttachment;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.DynamicPatternCpuStateManager;
-import com.sorrowmist.uselesscore.api.crafting.CoreCraftingJobs;
 import com.sorrowmist.uselesscore.api.crafting.CoreCraftingOutput;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 @Pseudo
 @Mixin(targets = "cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU", remap = false)
@@ -26,9 +23,6 @@ public abstract class NeoEcoCpuMixin implements CoreCraftingOutput.Target, Dynam
 
     @org.spongepowered.asm.mixin.Shadow(remap = false) @org.spongepowered.asm.mixin.Final
     private cn.dancingsnow.neoecoae.multiblock.cluster.NEComputationCluster cluster;
-
-    @org.spongepowered.asm.mixin.Shadow(remap = false)
-    public abstract net.minecraft.world.level.Level getLevel();
 
     @Inject(method = "getName", at = @At("HEAD"), cancellable = true)
     private void useless$compactName(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<
@@ -43,26 +37,20 @@ public abstract class NeoEcoCpuMixin implements CoreCraftingOutput.Target, Dynam
         return NeoEcoOutputClaimBridge.claim((ECOCraftingCPU) (Object) this, request);
     }
 
-    @Inject(method = "writeToNBT", at = @At("RETURN"))
-    private void useless$saveAttachments(CompoundTag tag, CallbackInfo ci) {
-        CoreCraftingJobs.Context context = NeoEcoJobBridge.context((ECOCraftingCPU) (Object) this);
-        if (context == null) return;
-        var level = getLevel();
-        tag.put("UselessCoreJobAttachments", CoreCraftingJobs.save(context,
-                level == null ? RegistryAccess.EMPTY : level.registryAccess()));
-    }
-
-    @Inject(method = "readFromNBT", at = @At("RETURN"))
-    private void useless$loadAttachments(CompoundTag tag, CallbackInfo ci) {
-        CoreCraftingJobs.Context context = NeoEcoJobBridge.context((ECOCraftingCPU) (Object) this);
-        if (context == null) return;
-        var level = getLevel();
-        // Core reuses the attachment for a restored UUID inside the same server.
-        // Rebind before deserialization, including saves with no attachment tag.
-        var attachment = CoreCraftingJobs.attachment(context.craftingJobId(),
-                NeoEcoCompat.DYNAMIC_OUTPUT_ATTACHMENT, NeoEcoDynamicJobAttachment.class);
-        if (attachment != null) attachment.rebind(context);
-        CoreCraftingJobs.load(context, tag.getCompound("UselessCoreJobAttachments"),
-                level == null ? RegistryAccess.EMPTY : level.registryAccess());
+    // Useless 1.5.0 stored its data next to the job. Import it once into ECO's native
+    // attachment map without changing the original save if restoration is deferred.
+    @ModifyVariable(method = "readFromNBT", at = @At("HEAD"), argsOnly = true)
+    private CompoundTag useless$importJobData(CompoundTag tag) {
+        if (!tag.contains("UselessCoreJobAttachments", Tag.TAG_COMPOUND)
+                || !tag.contains("job", Tag.TAG_COMPOUND)) return tag;
+        String id = NeoEcoJobBridge.ID.toString();
+        if (tag.getCompound("job").getCompound("attachments").contains(id)) return tag;
+        CompoundTag migrated = tag.copy();
+        CompoundTag job = migrated.getCompound("job");
+        CompoundTag attachments = job.getCompound("attachments");
+        attachments.put(id, migrated.getCompound("UselessCoreJobAttachments"));
+        job.put("attachments", attachments);
+        migrated.remove("UselessCoreJobAttachments");
+        return migrated;
     }
 }

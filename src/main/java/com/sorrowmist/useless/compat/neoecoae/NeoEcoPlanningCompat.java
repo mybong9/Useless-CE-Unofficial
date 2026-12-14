@@ -1,7 +1,9 @@
 package com.sorrowmist.useless.compat.neoecoae;
 
 import appeng.api.networking.crafting.ICraftingPlan;
-import com.sorrowmist.uselesscore.api.crafting.CoreCraftingPlanScopes;
+import cn.dancingsnow.neoecoae.api.me.diagnostics.ECOCraftingPlanDiagnostics;
+import cn.dancingsnow.neoecoae.api.me.planning.ECOPlanningResultRegistry;
+import cn.dancingsnow.neoecoae.grid.crafting.planner.ae2.ECOExactCraftingPlan;
 import net.minecraftforge.fml.ModList;
 
 /** Keeps ECO's confirmed execution vector intact without linking ECO on the ordinary AE2 path. */
@@ -10,22 +12,21 @@ public final class NeoEcoPlanningCompat {
     }
 
     public static boolean shouldPreserveSubmissionPlan(ICraftingPlan plan) {
-        if (!ModList.get().isLoaded("neoecoae")) {
-            return false;
-        }
-        try {
-            return PlanningApi.shouldPreserveSubmissionPlan(plan);
-        } catch (NoClassDefFoundError | NoSuchMethodError unavailable) {
-            // Older ECO releases do not expose this API; keep their existing submission path.
-            return false;
-        }
+        return ModList.get().isLoaded("neoecoae") && PlanningApi.shouldPreserveSubmissionPlan(plan);
     }
 
     private static final class PlanningApi {
         static boolean shouldPreserveSubmissionPlan(ICraftingPlan plan) {
-            // The API checks the complete vector inside the synchronous confirmation scope.
-            // ECO provenance or matching final outputs alone must not suppress other planners.
-            return CoreCraftingPlanScopes.shouldPreserveSubmissionPlan(plan);
+            // submitJob runs before the CPU starts. ECO's confirmation alias exists here only.
+            if (plan instanceof ECOExactCraftingPlan
+                    || ECOPlanningResultRegistry.shouldPreserveSubmissionPlan(plan)) return true;
+            // Direct AE2 requesters can submit without a confirmation screen. Only protect a
+            // proven cyclic task vector, never another planner's candidate for the same output.
+            if (plan instanceof ECOCraftingPlanDiagnostics diagnostics
+                    && ECOPlanningResultRegistry.cycleSafetyRequired(plan, diagnostics.neoecoae$getPlanningResult())) {
+                return true;
+            }
+            return ECOPlanningResultRegistry.cycleSafetyRequired(plan, ECOPlanningResultRegistry.findExact(plan));
         }
     }
 }

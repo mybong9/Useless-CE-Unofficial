@@ -12,14 +12,12 @@ import cn.dancingsnow.neoecoae.blocks.entity.storage.ECOStorageSystemBlockEntity
 import cn.dancingsnow.neoecoae.multiblock.calculator.NEStorageClusterCalculator;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NEStorageCluster;
 import com.sorrowmist.useless.compat.neoecoae.compact.ui.CompactUiHost;
-import net.minecraft.world.entity.player.Player;
-import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
+import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 
 import com.sorrowmist.useless.compat.neoecoae.compact.block.CompactTicker;
 import com.sorrowmist.useless.compat.neoecoae.compact.calculator.CompactHost;
 import com.sorrowmist.useless.compat.neoecoae.compact.cluster.CompactStorageCluster;
 import com.sorrowmist.useless.compat.neoecoae.compact.shadow.CompactInterfaceAttachment;
-import com.sorrowmist.useless.compat.neoecoae.compact.ui.CompactSingleBlockUI;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 
@@ -220,23 +218,6 @@ public class CompactL9BlockEntity extends ECOStorageSystemBlockEntity
         compactInterface.attach(level, cluster, getMainNode());
     }
 
-    // ------------------------------------------------ 通讯接口界面（影子接口）入口
-
-    @Override
-    public ModularUI createUI(Player player) {
-        return createCompactUI(player, false);
-    }
-
-    @Override
-    public ModularUI createCompactUI(Player player, boolean interfaceMode) {
-        ModularUI interfaceUI = compactInterface.createUI(player, interfaceMode);
-        return interfaceUI == null ? super.createUI(new cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder(player, getBlockPos())).nativeUI(this) : interfaceUI;
-    }
-
-
-
-
-
     @Override
     public void saveAdditional(CompoundTag data) {
         net.minecraft.core.HolderLookup.Provider registries = com.sorrowmist.uselesscore.api.registry.CoreRegistries.lookup(this);
@@ -277,7 +258,7 @@ public class CompactL9BlockEntity extends ECOStorageSystemBlockEntity
         com.sorrowmist.uselesscore.api.capability.CoreCapabilities.invalidateBlockProviders(this);
         super.invalidateCaps();
     }
-    @Override public net.minecraft.world.level.block.entity.BlockEntity compactInterfaceTarget() {
+    @Override public ECOMachineInterfaceBlockEntity<?> compactInterfaceTarget() {
         return compactInterface.interfaceTarget();
     }
 

@@ -30,7 +30,7 @@ public final class NeoEcoDynamicJobAttachment implements CoreCraftingJobs.Attach
     public void rebind(CoreCraftingJobs.Context context) {
         if (!craftingJobId.equals(context.craftingJobId())) throw new IllegalArgumentException("Mismatched ECO job");
         this.cpu = context.cpu();
-        this.grid = NeoEcoCompat.grid(context);
+        this.grid = context.grid();
         DynamicPatternCpuStateManager.INSTANCE.ensureEcoJob(craftingJobId, cpu, grid);
     }
 

@@ -3,11 +3,9 @@ package com.sorrowmist.useless.compat.neoecoae.compact.shadow;
 import appeng.api.networking.IManagedGridNode;
 import cn.dancingsnow.neoecoae.multiblock.calculator.NEClusterCalculator;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECluster;
-import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.Nullable;
 
@@ -27,15 +25,6 @@ public final class CompactInterfaceAttachment<C extends NECluster<C>> {
         this.host = host;
         this.calculator = calculator;
         this.nodeLink = new ShadowNodeLink(host);
-    }
-
-    @Nullable
-    public ModularUI createUI(Player player, boolean interfaceMode) {
-        if (!interfaceMode) return null;
-        ShadowInterfaceBlockEntity<C> target = shadow();
-        if (!target.supportsStorageInterfaceUi() && !target.supportsCraftingInterfaceUi() && !target.supportsComputationInterfaceUi()) return null;
-        var holder = new cn.dancingsnow.neoecoae.platform.ui.runtime.gui.factory.BlockUIMenuType.BlockUIHolder(player, host.getBlockPos());
-        return target.createUI(holder).nativeUI(holder);
     }
 
     public void attach(ServerLevel level, C cluster, IManagedGridNode node) {

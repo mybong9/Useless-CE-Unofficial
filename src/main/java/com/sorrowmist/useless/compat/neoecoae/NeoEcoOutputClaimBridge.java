@@ -1,5 +1,5 @@
 package com.sorrowmist.useless.compat.neoecoae;
-import cn.dancingsnow.neoecoae.api.me.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import cn.dancingsnow.neoecoae.api.me.output.ECOCraftingOutputClaimRequest;
 import com.sorrowmist.uselesscore.api.crafting.CoreCraftingOutput;
 /** Use ECO's atomic public claim API instead of mutating its internal job inventories. */

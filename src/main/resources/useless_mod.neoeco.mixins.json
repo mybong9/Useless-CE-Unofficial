@@ -9,10 +9,9 @@
     "CrazyAeEcoCpuListMixin",
     "CompactLogicalNetworkMixin",
     "CompactInfiniteStorageMixin",
-    "NeoEcoSubmissionScopeMixin",
     "NeoEcoPatternBusCapacityMixin",
     "CompactInterfaceRpcMixin",
-    "CompactInterfaceMenuDataMixin",
+    "CompactPatternSlotMixin",
     "CompactPatternPreviewMixin"
   ],
   "injectors": {

@@ -4,11 +4,11 @@ import appeng.api.config.Actionable;
 import com.sorrowmist.uselesscore.api.crafting.CoreCraftingOutput;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
-import cn.dancingsnow.neoecoae.api.me.ECOCraftingCPU;
+import cn.dancingsnow.neoecoae.grid.crafting.execution.cpu.ECOCraftingCPU;
 import com.sorrowmist.useless.content.machines.advanced_alloy_furnace.ae.DynamicPatternCpuStateManager;
 import org.jetbrains.annotations.Nullable;
 
-/** Routes dynamic item outputs through P16's atomic output-claim API. */
+/** Routes dynamic item outputs through the current ECO job's output-claim API. */
 public final class NeoEcoDynamicOutputCompat {
     private NeoEcoDynamicOutputCompat() {
     }
@@ -53,8 +53,7 @@ public final class NeoEcoDynamicOutputCompat {
             AEKey actualKey, long amount, Actionable mode) {
         if (actualKey.equals(candidate.exactExpectedKey())) {
             var logic = cpu.getLogic();
-            if (!(logic instanceof NeoEcoJobBridge.Logic job)
-                    || !candidate.craftingId().equals(job.getProcessingJobId())) {
+            if (!candidate.craftingId().equals(logic.getProcessingJobId())) {
                 return 0L;
             }
             // ECO's normal input buffer reserves feedback for the next cycle before delivering the final output.
