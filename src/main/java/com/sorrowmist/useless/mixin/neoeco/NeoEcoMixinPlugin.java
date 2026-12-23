@@ -19,8 +19,15 @@ public final class NeoEcoMixinPlugin implements IMixinConfigPlugin {
         var eco = mods.getModFileById("neoecoae");
         // Forge reports an unsupported installed version via mods.toml. Do not
         // resolve any grid.* targets in an older or absent installation.
-        if (eco == null || eco.getMods().stream().noneMatch(mod ->
-                mod.getModId().equals("neoecoae") && mod.getVersion().compareTo(MIN_ECO) >= 0)) return false;
+        if (eco == null) return false;
+        var version = eco.getMods().stream().filter(mod -> mod.getModId().equals("neoecoae"))
+                .map(mod -> mod.getVersion()).findFirst().orElse(null);
+        if (version == null || version.compareTo(MIN_ECO) < 0) return false;
+        if (mixinClassName.endsWith(".CompactPatternSlotMixin")) {
+            // Only 20.5.11 looks up the world block directly inside Slot.bound().
+            // Newer builds recognize hosted buses via CraftingPatternMenuHost.
+            return version.toString().equals("20.5.11");
+        }
         if (mixinClassName.endsWith(".CrazyAeEcoCpuListMixin")) {
             var crazy = mods.getModFileById("crazyae2addons");
             return crazy != null && crazy.getMods().stream().anyMatch(mod ->

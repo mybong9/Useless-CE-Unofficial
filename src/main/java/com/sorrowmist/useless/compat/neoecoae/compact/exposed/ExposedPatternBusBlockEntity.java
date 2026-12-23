@@ -9,6 +9,7 @@ import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.orientation.BlockOrientation;
 import appeng.api.stacks.AEItemKey;
 import cn.dancingsnow.neoecoae.api.ECOPatternInsertionResult;
+import cn.dancingsnow.neoecoae.api.IECOPatternStorageService;
 import cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity;
 import cn.dancingsnow.neoecoae.blocks.entity.crafting.ECOCraftingPatternBusBlockEntity;
 import cn.dancingsnow.neoecoae.multiblock.cluster.NECraftingCluster;
@@ -22,6 +23,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -34,6 +36,9 @@ public class ExposedPatternBusBlockEntity extends ECOCraftingPatternBusBlockEnti
     private int[] revisions = new int[0];
     private int[] sizes = new int[0];
     private int contentRevision;
+    private int batchDepth;
+    private final BitSet batchSlots = new BitSet();
+    private boolean pendingPublication;
     private long auxiliaryRevision;
     private InternalInventory terminalView;
 
@@ -48,11 +53,20 @@ public class ExposedPatternBusBlockEntity extends ECOCraftingPatternBusBlockEnti
     }
 
     public void bind(List<ShadowPatternBusBlockEntity> source, IManagedGridNode hostNode) {
+        buses.forEach(bus -> bus.setSlotListener(null));
         buses.clear();
         buses.addAll(source);
         merged.bind(buses);
         revisions = new int[buses.size()];
         sizes = new int[buses.size()];
+        for (int i = 0; i < buses.size(); i++) {
+            int index = i;
+            var bus = buses.get(i);
+            revisions[i] = bus.getPatternContentRevision();
+            sizes[i] = bus.getPatternSlotCount();
+            bus.setSlotListener(slot -> onPhysicalSlotChanged(index, slot));
+        }
+        pendingPublication = true;
         this.hostNode = hostNode;
         terminalView = null;
         contentRevision++;
@@ -115,8 +129,26 @@ public class ExposedPatternBusBlockEntity extends ECOCraftingPatternBusBlockEnti
         if (bus != null) bus.onChangeInventory(bus.getPatternSlotInventory(), merged.localSlotOf(slot));
     }
     public void setPatternDirect(int slot, ItemStack stack) { merged.setItemDirect(slot, stack); }
-    public void beginPatternBatch() { buses.forEach(ShadowPatternBusBlockEntity::beginPatternBatch); }
-    public void endPatternBatch() { buses.forEach(ShadowPatternBusBlockEntity::endPatternBatch); }
+    @Override
+    public void beginPatternBatch() {
+        buses.forEach(ShadowPatternBusBlockEntity::beginPatternBatch);
+        batchDepth++;
+    }
+
+    @Override
+    public void endPatternBatch() {
+        if (batchDepth == 0) throw new IllegalStateException("No aggregate pattern batch is active");
+        buses.forEach(ShadowPatternBusBlockEntity::endPatternBatch);
+        if (--batchDepth != 0 || batchSlots.isEmpty()) return;
+        // ECO's organizer writes the destination and then clears the source. Index the
+        // final contents once, after every physical bus has committed its changes.
+        for (int i = 0; i < buses.size(); i++) {
+            revisions[i] = buses.get(i).getPatternContentRevision();
+        }
+        int[] slots = batchSlots.stream().toArray();
+        batchSlots.clear();
+        publishSlots(slots);
+    }
 
     @Override
     public PatternContainerGroup getTerminalGroup() {
@@ -134,6 +166,32 @@ public class ExposedPatternBusBlockEntity extends ECOCraftingPatternBusBlockEnti
         return result;
     }
 
+    // Only the aggregate is registered with ECO. Publish its absolute slot immediately so
+    // another click in this tick sees both removals and insertions in the duplicate index.
+    private void onPhysicalSlotChanged(int index, int slot) {
+        var bus = buses.get(index);
+        int revision = bus.getPatternContentRevision();
+        if (batchDepth == 0 && revision == revisions[index]) return;
+        int offset = merged.offsetOf(bus);
+        if (offset < 0 || slot >= bus.getPatternSlotCount()) return;
+        if (batchDepth > 0) {
+            batchSlots.set(offset + slot);
+            return;
+        }
+        revisions[index] = revision;
+        publishSlots(new int[]{offset + slot});
+    }
+
+    private void publishSlots(int[] slots) {
+        int previous = contentRevision++;
+        pendingPublication = true;
+        var grid = getGrid();
+        if (grid != null) {
+            var catalog = grid.getService(IECOPatternStorageService.class);
+            if (catalog != null) catalog.onPatternSlotsChanged(this, previous, slots);
+        }
+    }
+
     public void tick() {
         boolean contentChanged = false;
         boolean layoutChanged = false;
@@ -147,8 +205,11 @@ public class ExposedPatternBusBlockEntity extends ECOCraftingPatternBusBlockEnti
             revisions[i] = revision;
             sizes[i] = size;
         }
-        if (!contentChanged && !layoutChanged) return;
-        if (contentChanged) contentRevision++;
+        if (!contentChanged && !layoutChanged && !pendingPublication) return;
+        pendingPublication = false;
+        // Untracked writes and layout changes need a full catalog refresh. Published
+        // edits only need the coalesced AE2 provider update below.
+        if (contentChanged || layoutChanged) contentRevision++;
         if (layoutChanged) {
             auxiliaryRevision++;
             terminalView = null;

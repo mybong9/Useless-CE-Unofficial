@@ -1,7 +1,6 @@
 package com.sorrowmist.useless.compat.neoecoae.compact.entity;
 
 import appeng.api.networking.GridFlags;
-import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.networking.crafting.ICraftingProvider;
@@ -900,15 +899,16 @@ public class CompactF9BlockEntity extends ECOCraftingSystemBlockEntity
 
     @Override
     public Object getCraftingPatternMenuLayoutKey() {
-        var bus = exposedBus;
-        return bus == null ? null : new MenuLayout(bus, bus.getGrid(), bus.getPatternSlotCount(), bus.getAuxiliaryRevision());
+        // NeoECO 20.5.12 compares this key to the slot's bus by identity.
+        // ShadowInterfaceBlockEntity captures the other layout invariants.
+        return compactMenuBus();
     }
-
-    private record MenuLayout(ExposedPatternBusBlockEntity bus, IGrid grid, int slots, long layoutRevision) {}
 
     /** Only the live aggregate may back this host's native pattern slots. */
     public ExposedPatternBusBlockEntity compactMenuBus() {
-        return exposedBus;
+        var bus = exposedBus;
+        return bus != null && !isRemoved() && !bus.isRemoved() && bus.getLevel() == level
+                && worldPosition.equals(bus.getBlockPos()) ? bus : null;
     }
 
     @Override

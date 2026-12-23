@@ -7,7 +7,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** A hosted F9 bus shares its controller's position. Preserve ECO's identity, grid and epoch checks. */
+/** NeoECO 20.5.11 only. Preserve the native slot's identity, grid and epoch checks. */
 @Pseudo
 @Mixin(targets = "cn.dancingsnow.neoecoae.blocks.entity.ECOMachineInterfaceBlockEntity$1", remap = false)
 public abstract class CompactPatternSlotMixin {
@@ -16,10 +16,9 @@ public abstract class CompactPatternSlotMixin {
             @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;m_7702_(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;")
     })
     private BlockEntity useless$resolveHostedBus(BlockEntity actual) {
-        if (actual instanceof CompactF9BlockEntity host && !host.isRemoved()) {
+        if (actual instanceof CompactF9BlockEntity host) {
             var bus = host.compactMenuBus();
-            if (bus != null && bus.getLevel() == host.getLevel()
-                    && bus.getBlockPos().equals(host.getBlockPos())) return bus;
+            if (bus != null) return bus;
         }
         return actual;
     }

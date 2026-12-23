@@ -28,4 +28,4 @@ Then run from the parent workspace, not from inside an individual module:
 Module versions and minimum runtime dependency versions are managed separately.
 Original license files, copyright notices and third-party asset notices are retained.
 
-For Useless Mod 1.5.0, NeoECO 20.5.11 is resolved from Modrinth Maven (version ID Kk0KnrUl) unless the exact official JAR is supplied at `UselessMod/libs/neoecoae-20.5.11.jar`. NeoECO is an optional runtime integration.
+The build resolves NeoECO 20.5.12 from Modrinth Maven (version ID `HssyOCc3`). For an offline build, place the official JAR at `UselessMod/libs/neoecoae-20.5.12.jar`. NeoECO remains optional at runtime. Versions 20.5.11 and 20.5.12 use different paths for compact F9 pattern slots.

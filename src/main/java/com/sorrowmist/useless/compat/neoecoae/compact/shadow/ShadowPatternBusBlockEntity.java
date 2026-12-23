@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumSet;
 import java.util.Set;
+import java.util.function.IntConsumer;
 
 /**
  * 「影子样板总线」：不落世界的 F9 智能样板总线。
@@ -75,6 +76,8 @@ public class ShadowPatternBusBlockEntity extends ECOCraftingPatternBusBlockEntit
     }
     private Runnable persistenceListener = () -> {};
     public void setPersistenceListener(Runnable listener) { persistenceListener = listener; }
+    private IntConsumer slotListener;
+    public void setSlotListener(@Nullable IntConsumer listener) { slotListener = listener; }
     private boolean compactPatternDirty;
     private int compactBatchDepth;
     @Override public int getPatternContentRevision() { return super.getPatternContentRevision(); }
@@ -98,6 +101,7 @@ public class ShadowPatternBusBlockEntity extends ECOCraftingPatternBusBlockEntit
         super.onChangeInventory(inventory,slot);
         compactPatternDirty=true;
         if (persistenceListener != null) persistenceListener.run();
+        if (slotListener != null && slot >= 0) slotListener.accept(slot);
     }
     public void flushPendingPatternChanges() {
         if(!compactPatternDirty || compactBatchDepth!=0)return;
